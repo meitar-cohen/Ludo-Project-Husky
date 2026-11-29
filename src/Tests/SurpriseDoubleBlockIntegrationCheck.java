@@ -1,10 +1,5 @@
 package Tests;
 
-public class SurpriseDoubleBlockIntegrationCheck {
-
-}
-package Tests;
-
 import Controller.GameController;
 import Controller.MovementController;
 import Controller.SurpriseController;
