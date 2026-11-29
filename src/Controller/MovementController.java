@@ -12,6 +12,27 @@ import Model.Player;
 public class MovementController {
     private final Game game;
 
+    /**
+     * Resolves Double Block collisions using the board geometry owned by GameController.
+     * Injecting this resolver keeps MovementController independent of the View and of
+     * the GameController singleton (including in isolated tests).
+     */
+    @FunctionalInterface
+    public interface BlockResolver {
+        int lastFreeStep(int playerIndex, int pieceIndex, int fromStep, int toStep);
+    }
+
+    private BlockResolver blockResolver;
+
+    public void setBlockResolver(BlockResolver resolver) {
+        this.blockResolver = resolver;
+    }
+
+    private int resolveBlock(int playerIndex, int pieceIndex, int fromStep, int toStep) {
+        return blockResolver == null ? toStep
+                : blockResolver.lastFreeStep(playerIndex, pieceIndex, fromStep, toStep);
+    }
+
     public MovementController(Game game) {
         this.game = game;
     }
@@ -121,7 +142,9 @@ public class MovementController {
         if (!piece.isOnBoard() || piece.isFinished()) {
             return -1;
         }
-        int target = Math.max(0, piece.getSteps() - distance);
+        int start = piece.getSteps();
+        int target = Math.max(0, start - distance);
+        target = resolveBlock(opponentIndex, pieceIndex, start, target);
         piece.setSteps(target);
         game.notifyObservers("pieceMoved");
         return target;
@@ -170,7 +193,12 @@ public class MovementController {
                 || targetStep < 0 || targetStep >= routeSize) {
             return false;
         }
-        game.getSelectedPiece().setSteps(targetStep);
+        int start = game.getSelectedPiece().getSteps();
+        // Forward movement is already checked by GameScreen; resolve backward event movement here.
+        int actualTarget = targetStep < start
+                ? resolveBlock(game.getCurrentPlayer(), pieceIndex, start, targetStep)
+                : targetStep;
+        game.getSelectedPiece().setSteps(actualTarget);
         game.notifyObservers("pieceMoved");
         return true;
     }

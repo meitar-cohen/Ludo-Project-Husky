@@ -12,7 +12,7 @@ import Model.Game;
 import Model.Piece;
 import Model.Player;
 import Model.SurprisePlan;
-import Model.SurpriseType;
+import Enums.SurpriseEventType;
 
 /**
  * SRS 3.2.5.3.4 and 3.2.3.3.7 - the two surprise moves backward ("move back 3" and "move an
@@ -57,7 +57,7 @@ public final class SurpriseBlockCheck {
             place(0, 0, steps);
             game.setCurrentPlayer(0);
             game.setStage(Stage.BUSY);
-            SurprisePlan plan = surprises.resolveForPiece(SurpriseType.MOVE_BACK_THREE, 0, ROUTE);
+            SurprisePlan plan = surprises.resolveForPiece(SurpriseEventType.BACK_3_SQUARES, 0, ROUTE);
             return surprises.apply(plan, 0, ROUTE, -1, 0);
         }
     }
@@ -117,7 +117,7 @@ public final class SurpriseBlockCheck {
         opponent.annBlockAt(18);                        // Ann's Double Block 2 squares behind it
         opponent.game.setCurrentPlayer(0);
         opponent.game.setStage(Stage.BUSY);
-        SurprisePlan plan = opponent.surprises.resolveForPiece(SurpriseType.MOVE_OPPONENT, 0, ROUTE);
+        SurprisePlan plan = opponent.surprises.resolveForPiece(SurpriseEventType.MOVE_OPPONENT_BACK, 0, ROUTE);
         r = opponent.surprises.apply(plan, 0, ROUTE, 1, 6);          // die 6: half is 3
         check(r.getAfterStep() == 32 && opponent.game.getPlayer(1).getPiece(0).getSteps() == 32,
                 "the opponent stops before Ann's block (32 instead of 30)");
@@ -128,7 +128,7 @@ public final class SurpriseBlockCheck {
         openRoad.place(1, 0, 33);
         openRoad.game.setCurrentPlayer(0);
         openRoad.game.setStage(Stage.BUSY);
-        plan = openRoad.surprises.resolveForPiece(SurpriseType.MOVE_OPPONENT, 0, ROUTE);
+        plan = openRoad.surprises.resolveForPiece(SurpriseEventType.MOVE_OPPONENT_BACK, 0, ROUTE);
         check(openRoad.surprises.apply(plan, 0, ROUTE, 1, 6).getAfterStep() == 30, "no block: half of the die back");
 
         Setup ownBlock = new Setup();
@@ -137,7 +137,7 @@ public final class SurpriseBlockCheck {
         ownBlock.bobBlockAt(18);                        // the opponent's own block is behind its piece
         ownBlock.game.setCurrentPlayer(0);
         ownBlock.game.setStage(Stage.BUSY);
-        plan = ownBlock.surprises.resolveForPiece(SurpriseType.MOVE_OPPONENT, 0, ROUTE);
+        plan = ownBlock.surprises.resolveForPiece(SurpriseEventType.MOVE_OPPONENT_BACK, 0, ROUTE);
         check(ownBlock.surprises.apply(plan, 0, ROUTE, 1, 6).getAfterStep() == 30,
                 "the opponent is not stopped by its own block");
         System.out.println("PASS - an opponent moved back by a surprise stops before a Double Block");
