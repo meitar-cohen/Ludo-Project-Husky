@@ -84,6 +84,9 @@ interface WorldTheme {
     /** How the kick animation of a capture looks in this world (Strategy: the world decides). */
     KickStyle kickStyle();
 
+    /** The line shown under the LUDO logo when the game of this world is about to start (Strategy: the world decides). */
+    String introLine();
+
     // ======================================================================================
     // Small helper types the strategies work with
     // ======================================================================================

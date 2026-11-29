@@ -263,7 +263,28 @@ public class PlayerSetupPanel extends JPanel {
         frame.setTitle("Ludo - Game");
         GameController gameController =
                 GameController.createNewGame(names, colors, difficulty);
-        frame.setContentPane(new GameScreen(gameController, difficulty, threeD, theme == null ? Themes.defaultTheme() : theme));
+        WorldTheme world = theme == null ? Themes.defaultTheme() : theme;
+        boolean threeDimensional = threeD;
+        if (threeDimensional) {
+            // 3D: a short transition screen of the world, while the 3D board is built behind it
+            WorldIntroScreen intro = new WorldIntroScreen(world);
+            frame.setContentPane(intro);
+            frame.setSize(1150, 800);
+            frame.setLocationRelativeTo(null);
+            frame.revalidate();
+            frame.repaint();
+            frame.setVisible(true);
+            SwingUtilities.invokeLater(() -> {
+                GameScreen game = new GameScreen(gameController, difficulty, true, world);
+                intro.whenGameReady(() -> {
+                    frame.setContentPane(game);
+                    frame.revalidate();
+                    frame.repaint();
+                });
+            });
+            return;
+        }
+        frame.setContentPane(new GameScreen(gameController, difficulty, threeD, world));
         frame.setSize(1150, 800);
         frame.setLocationRelativeTo(null);
         frame.revalidate();
