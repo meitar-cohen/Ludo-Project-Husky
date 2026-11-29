@@ -707,10 +707,18 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         JFrame frame = (JFrame) SwingUtilities.getWindowAncestor(this);
         if (frame != null) {
             // SRS 3.2.8.3.1 - the end screen shows the players by final place
-            frame.setContentPane(new EndGameScreen(
-                    turns.getRankingNames(), turns.getRankingColors(),
-                    difficulty, turns.getElapsedTime(), historyNote));
-            frame.setSize(700, 600);
+            if (threeD) {
+                // the 3D version ends with the winners on a podium, in the world of the game
+                frame.setContentPane(new PodiumPanel(
+                        turns.getRankingNames(), turns.getRankingColors(),
+                        difficulty, turns.getElapsedTime(), historyNote, theme));
+                frame.setSize(1150, 800);
+            } else {
+                frame.setContentPane(new EndGameScreen(
+                        turns.getRankingNames(), turns.getRankingColors(),
+                        difficulty, turns.getElapsedTime(), historyNote));
+                frame.setSize(700, 600);
+            }
             frame.setLocationRelativeTo(null);
             frame.revalidate();
             frame.repaint();

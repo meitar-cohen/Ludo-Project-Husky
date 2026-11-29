@@ -47,6 +47,7 @@ final class VolcanoTheme extends AbstractTheme {
 
     @Override public double ambientLight() { return 0.38; }
     @Override public KickStyle kickStyle() { return KickStyle.FIRE; }
+    @Override public String introLine() { return "Fire up the night. Roll the dice."; }
     @Override public double directLight() { return 0.62; }
     @Override public Color fogColor() { return new Color(70, 26, 30); }
 

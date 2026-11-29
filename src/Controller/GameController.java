@@ -21,6 +21,7 @@ import Model.Piece;
 import Model.Player;
 import Model.QuestionEvent;
 import Model.Square;
+import Model.SurpriseEngine;
 import java.io.IOException;
 import Model.QuestionBank;
 import Model.QuestionRepository;
@@ -94,8 +95,9 @@ public class GameController {
         // Ensure question/surprise movement also respects Double Blocks in either direction.
         this.pieces.setBlockResolver(this::getStepsBeforeBlock);
 	    this.turnController = new TurnController(game, pieces);
-	    this.surpriseController =
-	            new SurpriseController(game, pieces, this.turnController);
+	    // the surprise controller asks this controller about Double Blocks (SRS 3.2.5.3.4)
+	    this.surpriseController = new SurpriseController(
+	            game, pieces, this.turnController, new SurpriseEngine(), this);
 	
 	    // טעינת השאלות מתוך קובץ ה-CSV הקיים
 	    try {

@@ -22,6 +22,8 @@ final class SkyTheme extends AbstractTheme {
     // sky objects: type (1 cloud, 2 rock), sprite, azimuth, y fraction, scale, alpha, speed
     private final double[][] objects;
 
+    @Override public String introLine() { return "Roll the dice. Rule the skies."; }
+
     SkyTheme() {
         super("sky", "Ludo in the Sky", "The classic world: bright sky, drifting clouds and brick castles.",
                 new Color(75, 130, 240));
