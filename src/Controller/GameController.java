@@ -91,6 +91,8 @@ public class GameController {
 	private GameController(Game game, MovementController pieces) {
 	    this.game = game;
 	    this.pieces = pieces;
+        // Ensure question/surprise movement also respects Double Blocks in either direction.
+        this.pieces.setBlockResolver(this::getStepsBeforeBlock);
 	    this.turnController = new TurnController(game, pieces);
 	    this.surpriseController =
 	            new SurpriseController(game, pieces, this.turnController);
