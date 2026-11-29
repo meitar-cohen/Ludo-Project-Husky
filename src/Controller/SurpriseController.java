@@ -97,8 +97,11 @@ public final class SurpriseController {
                     throw new IllegalArgumentException("Invalid movement plan");
                 if (!movement.applyEventMovement(pieceIndex, target, routeSize))
                     throw new IllegalStateException("Cannot move backward");
-                return result(plan, actor, pieceIndex, start, target,
-                        "A LITTLE DETOUR!", "Your piece moves back " + (start - target) + " squares.");
+                // Actual movement may stop early at an opponent's Double Block.
+                int actualTarget = game.getPlayer(actor).getPiece(pieceIndex).getSteps();
+                return result(plan, actor, pieceIndex, start, actualTarget,
+                        "A LITTLE DETOUR!", "Your piece moves back "
+                                + (start - actualTarget) + " squares.");
             }
             case LOSE_NEXT_TURN: {
                 turns.markSkipNextTurn(actor);
