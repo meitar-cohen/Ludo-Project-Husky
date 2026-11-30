@@ -29,10 +29,11 @@ import Model.QuestionRepository;
 /**
  * Coordinates game setup, board state, questions, and game results.
  *
- * <p>Singleton design pattern: this is the central controller of the running game, so there is
- * exactly one of it at a time. The constructor is private; {@link #createNewGame} starts a game
- * and makes its controller the instance, and every part of the program that needs the controller
- * asks {@link #getInstance()}, so no two parts can work with different copies of the game.
+ * <p>Singleton design pattern: this is the central controller of the program, so there is exactly
+ * one of it for the whole life of the program. The constructor is private and nothing outside this
+ * class can create a second one; {@link #getInstance()} creates it on the first call and always
+ * returns the same object. A new game does not make a new controller: {@link #createNewGame}
+ * resets this one with a new game, so no two parts can ever work with different copies.
  */
 public class GameController {
     public static final int PIECES_PER_PLAYER = Game.PIECES_PER_PLAYER;
@@ -41,10 +42,11 @@ public class GameController {
     // on the outer and middle rings the colour's arrow is 7 squares before its corner
     private static final int ARROW_DISTANCE_FROM_CORNER = 7;
 
-    private final Game game;
-    private final MovementController pieces;
-    private final SurpriseController surpriseController;
-    private final TurnController turnController;
+    // the game of the running round; replaced by every new game, the controller itself never is
+    private Game game;
+    private MovementController pieces;
+    private SurpriseController surpriseController;
+    private TurnController turnController;
     // Command pattern: every move of a piece goes through the invoker, which logs it
     private final CommandInvoker commands = new CommandInvoker();
     // Observer pattern: the views that want to hear about a capture (subject side)
@@ -52,79 +54,37 @@ public class GameController {
     // Observer pattern: forwards model changes to View observers without exposing Model to View
     private final PropertyChangeSupport stateObservers = new PropertyChangeSupport(this);
     // מאגר השאלות שנטען מקובץ ה-CSV
-    private final QuestionBank questionBank;
-    private final QuestionController questionController;
+    private QuestionBank questionBank;
+    private QuestionController questionController;
 
     // אירוע השאלה הנוכחי שנוצר באמצעות Factory Method
     private QuestionEvent currentQuestionEvent;
     private long startTimeMillis = -1;
     private long endTimeMillis = -1;
 
-    // Singleton: the one controller of the running game (replaced only when a new game starts)
+    // Singleton: the one controller of the program; created once and never replaced
     private static GameController instance;
 
-    /** The controller of the running game. */
+    /** The one controller of the program (created on the first call). */
     public static synchronized GameController getInstance() {
         if (instance == null) {
-            throw new IllegalStateException("No game has been started yet");
+            instance = new GameController();
         }
         return instance;
     }
 
-    /** True when a game has been started and its controller is the instance. */
-    public static synchronized boolean hasInstance() {
-        return instance != null;
+    /** True when a game has been started in this controller. */
+    public boolean hasGame() {
+        return game != null;
     }
 
-    /** Forgets the running game (for example when the player leaves it for the main menu). */
-    public static synchronized void clearInstance() {
-        instance = null;
+    // private: nothing outside this class can create a controller; no game runs until createNewGame
+    private GameController() {
     }
 
     /**
-     * Test seam: a separate controller over a model made by the test, which never becomes the
-     * instance of the program, so the tests do not disturb each other or the running game.
-     */
-    public static GameController forTesting(Game game, MovementController pieces) {
-        return new GameController(game, pieces);
-    }
-
-	private GameController(Game game, MovementController pieces) {
-	    this.game = game;
-	    this.pieces = pieces;
-        // Ensure question/surprise movement also respects Double Blocks in either direction.
-        this.pieces.setBlockResolver(this::getStepsBeforeBlock);
-	    this.turnController = new TurnController(game, pieces);
-	    // the surprise controller asks this controller about Double Blocks (SRS 3.2.5.3.4)
-	    this.surpriseController = new SurpriseController(
-	            game, pieces, this.turnController, new SurpriseEngine(), this);
-	
-	    // טעינת השאלות מתוך קובץ ה-CSV הקיים
-	    try {
-	        this.questionBank = new QuestionBank(
-	                QuestionRepository.loadProjectQuestions()
-	        );
-	    } catch (IOException exception) {
-	        throw new IllegalStateException(
-	                "Unable to load questions from CSV",
-	                exception
-	        );
-	    }
-	
-	    // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
-	    this.questionController = new QuestionController(questionBank);
-
-	    // אתחול אירוע שאלה קלה באמצעות Factory Method
-	    selectQuestion("easy");
-	
-	    initializeBoard();
-	    this.game.addObserver(this::forwardGameObserverEvent);
-	}
-
-
-    /**
-     * Starts a new game: its controller becomes the instance of the program (it replaces the one
-     * of the previous game) and is returned.
+     * Starts a new game: the one controller of the program is reset with it (the controller itself
+     * is not replaced) and returned.
      */
     public static synchronized GameController createNewGame(
             String[] names, String[] colors, String difficulty) {
@@ -132,9 +92,51 @@ public class GameController {
         if (validationError != null) {
             throw new IllegalArgumentException(validationError);
         }
-        Game game = new Game(createPlayers(names, colors), difficulty);
-        instance = new GameController(game, new MovementController(game));
-        return instance;
+        Game newGame = new Game(createPlayers(names, colors), difficulty);
+        GameController controller = getInstance();
+        controller.startGame(newGame, new MovementController(newGame));
+        return controller;
+    }
+
+    /** Sets up the given game in this controller and forgets everything of the previous game. */
+    private synchronized void startGame(Game game, MovementController pieces) {
+        this.game = game;
+        this.pieces = pieces;
+        commands.clear();
+        captureListeners.clear();
+        for (PropertyChangeListener listener : stateObservers.getPropertyChangeListeners()) {
+            stateObservers.removePropertyChangeListener(listener);
+        }
+        currentQuestionEvent = null;
+        startTimeMillis = -1;
+        endTimeMillis = -1;
+        // Ensure question/surprise movement also respects Double Blocks in either direction.
+        this.pieces.setBlockResolver(this::getStepsBeforeBlock);
+        this.turnController = new TurnController(game, pieces);
+        // the surprise controller asks this controller about Double Blocks (SRS 3.2.5.3.4)
+        this.surpriseController = new SurpriseController(
+                game, pieces, this.turnController, new SurpriseEngine(), this);
+
+        // טעינת השאלות מתוך קובץ ה-CSV הקיים
+        try {
+            this.questionBank = new QuestionBank(
+                    QuestionRepository.loadProjectQuestions()
+            );
+        } catch (IOException exception) {
+            throw new IllegalStateException(
+                    "Unable to load questions from CSV",
+                    exception
+            );
+        }
+
+        // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
+        this.questionController = new QuestionController(questionBank);
+
+        // אתחול אירוע שאלה קלה באמצעות Factory Method
+        selectQuestion("easy");
+
+        initializeBoard();
+        this.game.addObserver(this::forwardGameObserverEvent);
     }
 
 	

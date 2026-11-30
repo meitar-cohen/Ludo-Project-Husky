@@ -160,7 +160,7 @@ public class Iteration1UiRegressionCheck {
 
         Game game = new Game(TestPlayers.of(names, colors), "Medium");
         MovementController controllerPieces = new MovementController(game);
-        GameController controller = GameController.forTesting(game, controllerPieces);
+        GameController controller = TestPlayers.controllerFor(game, controllerPieces);
         BoardPanel board = new BoardPanel(controller);
 
         board.setActivePlayerColor("Red");

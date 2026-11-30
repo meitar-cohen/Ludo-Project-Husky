@@ -20,14 +20,20 @@ public final class HistorySingletonCheck {
             check(Modifier.isPrivate(constructor.getModifiers()),
                     "nobody can create a second manager with new");
         }
-        System.out.println("PASS - one instance, private constructor");
+        check(HistoryController.class.getDeclaredConstructors().length == 1, "only one constructor");
+        for (java.lang.reflect.Method method : HistoryController.class.getDeclaredMethods()) {
+            check(!(Modifier.isPublic(method.getModifiers()) && Modifier.isStatic(method.getModifiers())
+                    && method.getReturnType() == HistoryController.class && !method.getName().equals("getInstance")),
+                    "no other public way to get a manager: " + method.getName());
+        }
+        System.out.println("PASS - one instance, private constructor, no other factory");
 
-        HistoryController forTest = HistoryController.forFile(new File("not-the-real-history.csv"));
+        HistoryController forTest = TestPlayers.historyFor(new File("not-the-real-history.csv"));
         check(forTest != HistoryController.getInstance(),
-                "the test seam never replaces the application instance");
+                "a test manager never replaces the application instance");
         check(HistoryController.getInstance() == HistoryController.getInstance(),
                 "the instance is still the same after a test manager was made");
-        System.out.println("PASS - the test seam does not touch the singleton");
+        System.out.println("PASS - a test manager does not touch the singleton");
         System.out.println("All singleton checks passed.");
     }
 }
