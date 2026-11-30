@@ -12,6 +12,27 @@ import Model.Player;
 public class MovementController {
     private final Game game;
 
+    /**
+     * Resolves Double Block collisions using the board geometry owned by GameController.
+     * Injecting this resolver keeps MovementController independent of the View and of
+     * the GameController singleton (including in isolated tests).
+     */
+    @FunctionalInterface
+    public interface BlockResolver {
+        int lastFreeStep(int playerIndex, int pieceIndex, int fromStep, int toStep);
+    }
+
+    private BlockResolver blockResolver;
+
+    public void setBlockResolver(BlockResolver resolver) {
+        this.blockResolver = resolver;
+    }
+
+    private int resolveBlock(int playerIndex, int pieceIndex, int fromStep, int toStep) {
+        return blockResolver == null ? toStep
+                : blockResolver.lastFreeStep(playerIndex, pieceIndex, fromStep, toStep);
+    }
+
     public MovementController(Game game) {
         this.game = game;
     }
@@ -30,12 +51,12 @@ public class MovementController {
         if (!canTakeOutActivePiece(slot) || !game.selectPiece(slot)) {
             return false;
         }
-        game.setPiecesInCastle(game.getPiecesInCastle() - 1);
         game.getSelectedPiece().setOnBoard(true);
         game.getSelectedPiece().setSteps(0);
         game.getSelectedPiece().setInInnerPath(false);
         game.getSelectedPiece().setInMiddlePath(false);
         game.getSelectedPiece().setInHomePath(false);
+        game.setPiecesInCastle(game.getPiecesInCastle() - 1);
         game.setStage(Stage.ROLL);
         return true;
     }
@@ -97,8 +118,10 @@ public class MovementController {
 	     // תשובה נכונה מקדמת ותשובה שגויה מחזירה אחורה
 	     int change = correct ? questionSteps : -questionSteps;
 	
-	     // חישוב מיקום היעד
-	     int target = getClockwiseTarget(current, change);
+	     // תנועה אחורה נעצרת במשבצת ההתחלה, ולא מחזירה את הכלי לטירה
+	     int target = correct
+	             ? getClockwiseTarget(current, change)
+	             : Math.max(0, getClockwiseTarget(current, change));
 	
 	     // שמירת ההתנהגות הקיימת בגבולות המסלול
 	     return target >= 0 && target < routeSize
@@ -106,9 +129,25 @@ public class MovementController {
 	 }
 
 
-    public int getSurpriseMoveTarget(int routeSize) {
-        int target = game.getSelectedPiece().getSteps() - 3;
-        return target >= 0 ? target : 0;
+    // SRS 3.2.4.3.5 - תנועה אחורה של כלי יריב נעצרת בצעד 0 ולא מחזירה לטירה
+    public int moveOpponentPieceBack(int opponentIndex, int pieceIndex, int distance) {
+        if (game.getStage() != Stage.BUSY
+                || opponentIndex < 0 || opponentIndex >= game.getPlayerCount()
+                || opponentIndex == game.getCurrentPlayer()
+                || pieceIndex < 0 || pieceIndex >= Game.PIECES_PER_PLAYER
+                || distance < 0) {
+            return -1;
+        }
+        Piece piece = game.getPlayer(opponentIndex).getPiece(pieceIndex);
+        if (!piece.isOnBoard() || piece.isFinished()) {
+            return -1;
+        }
+        int start = piece.getSteps();
+        int target = Math.max(0, start - distance);
+        target = resolveBlock(opponentIndex, pieceIndex, start, target);
+        piece.setSteps(target);
+        game.notifyObservers("pieceMoved");
+        return target;
     }
 
     public int getMoveStepsForSelectedPiece() {
@@ -154,7 +193,13 @@ public class MovementController {
                 || targetStep < 0 || targetStep >= routeSize) {
             return false;
         }
-        game.getSelectedPiece().setSteps(targetStep);
+        int start = game.getSelectedPiece().getSteps();
+        // Forward movement is already checked by GameScreen; resolve backward event movement here.
+        int actualTarget = targetStep < start
+                ? resolveBlock(game.getCurrentPlayer(), pieceIndex, start, targetStep)
+                : targetStep;
+        game.getSelectedPiece().setSteps(actualTarget);
+        game.notifyObservers("pieceMoved");
         return true;
     }
 
@@ -255,6 +300,7 @@ public class MovementController {
         if (player.getFinishedPieceCount() == Game.PIECES_PER_PLAYER) {
             game.setPlayerFinished(game.getCurrentPlayer(), true);
         }
+        game.notifyObservers("pieceFinished");
         return true;
     }
 
@@ -296,6 +342,7 @@ public class MovementController {
         }
         game.getSelectedPiece().setInHomePath(false);
         game.getSelectedPiece().setSteps(innerPathStartStep);
+        game.notifyObservers("pieceMoved");
         return true;
     }
 

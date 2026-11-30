@@ -4,19 +4,25 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.beans.PropertyChangeEvent;
+import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
+import Controller.CaptureEvent;
+import Controller.CaptureListener;
 import Controller.GameController;
+import Enums.PieceState;
 import Enums.SquareType;
 
 /**
  * Board component for the game screen.
  * Draws the board, special squares, castles, and pieces.
  */
-public class BoardPanel extends JPanel {
+public class BoardPanel extends JPanel implements CaptureListener, PropertyChangeListener {
 
     public static final String[] CORNER_COLOR_NAMES = {"Green", "Yellow", "Blue", "Red"};
 
@@ -68,11 +74,19 @@ public class BoardPanel extends JPanel {
     private IntConsumer castlePieceClickListener;
     private IntConsumer boardPieceClickListener;
     private Timer animation;
+    private int animatingCorner = -1;
+    private int animatingPiece = -1;
     private int stepDelay = 220;
     private Timer highlightPulse;
     private boolean pulsePhase;
     private final PiecePanel piecePanel = new PiecePanel();
     private final BoardDrawingPanel drawingPanel = new BoardDrawingPanel();
+
+    // the kick animation of a capture (the board is an observer of the controller, see onCapture)
+    private KickEvent kick;
+    private Timer kickTimer;
+    private Runnable kickFinished;
+    private LongSupplier kickClock = System::nanoTime;
 
     public BoardPanel(GameController turns) {
         this.turns = turns;
@@ -94,6 +108,9 @@ public class BoardPanel extends JPanel {
                 new Color[]{Q_EASY, Q_MEDIUM, Q_HARD}, SURPRISE);
         setBackground(new Color(244, 247, 255));
         setPreferredSize(new Dimension(700, 700));
+        turns.addCaptureListener(this);
+        turns.addObserver(this);
+        syncFromModel();
         addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -304,7 +321,16 @@ public class BoardPanel extends JPanel {
     }
 
     public boolean placeActivePieceOnStart(int slot) {
-        if (slot < 0 || slot >= 4 || !castlePieces[activeCorner][slot]) return false;
+        if (slot < 0 || slot >= 4) return false;
+        if (!castlePieces[activeCorner][slot]) {
+            if (piecesOnBoard[activeCorner][slot] && isModelPieceOnBoard(activeCorner, slot)) {
+                selectedPieceIndex = slot;
+                clearHighlight();
+                repaint();
+                return true;
+            }
+            return false;
+        }
         castlePieces[activeCorner][slot] = false;
         piecesInCastle[activeCorner]--;
         piecesOnBoard[activeCorner][slot] = true;
@@ -320,8 +346,20 @@ public class BoardPanel extends JPanel {
 
  // החזרת כלי פעיל לטירה בתצוגת הלוח
     public boolean showActivePieceReturnedToCastle(int pieceIndex) {
-        if (pieceIndex < 0 || pieceIndex >= 4
-                || !piecesOnBoard[activeCorner][pieceIndex]
+        if (pieceIndex < 0 || pieceIndex >= 4) {
+            return false;
+        }
+        if (!piecesOnBoard[activeCorner][pieceIndex] && castlePieces[activeCorner][pieceIndex]) {
+            if (!finishedPieces[activeCorner][pieceIndex]
+                    && isModelPieceInCastle(activeCorner, pieceIndex)) {
+                selectedPieceIndex = pieceIndex;
+                clearHighlight();
+                repaint();
+                return true;
+            }
+            return false;
+        }
+        if (!piecesOnBoard[activeCorner][pieceIndex]
                 || castlePieces[activeCorner][pieceIndex]) {
             return false;
         }
@@ -347,21 +385,97 @@ public class BoardPanel extends JPanel {
      * @return a message for the players, or null when nothing was captured
      */
     public String resolveCapture(int movingPlayer, int movingPiece) {
+        return resolveCapture(movingPlayer, movingPiece, null);
+    }
+
+    /**
+     * Same as {@link #resolveCapture(int, int)}, and when a piece was captured the capture is shown
+     * as a kick animation: {@code onFinished} runs when the animation is over, so the game goes on
+     * only after the captured piece has landed in its castle. When nothing was captured the method
+     * returns null and {@code onFinished} is not called (the caller just carries on).
+     * Whether a capture happens is decided only by the controller (protected squares, blocks...).
+     */
+    public String resolveCapture(int movingPlayer, int movingPiece, Runnable onFinished) {
+        endKick();
         int[] captured = turns.captureOpponentAt(movingPlayer, movingPiece);
         if (captured == null) {
             return null;
         }
-        int corner = cornerOf(turns.getPlayerColors()[captured[0]]);
-        piecesOnBoard[corner][captured[1]] = false;
-        castlePieces[corner][captured[1]] = true;
-        piecesInCastle[corner]++;
-        pieceSteps[corner][captured[1]] = 0;
-        piecesInHomePath[corner][captured[1]] = false;
-        piecesInInnerPath[corner][captured[1]] = false;
-        piecesInMiddlePath[corner][captured[1]] = false;
+        // Observer (syncFromModel) has already updated board state from the model.
+        // onCapture (called by the controller above) has started the kick
+        if (kick != null) {
+            kickFinished = onFinished;
+        } else if (onFinished != null) {
+            SwingUtilities.invokeLater(onFinished);
+        }
         repaint();
         return turns.getPlayerNames()[movingPlayer] + " captured a piece of "
-                + turns.getPlayerNames()[captured[0]] + " - it returns to its castle. ";
+                + turns.getPlayerNames()[captured[0]] + " - it kicked it back to its castle. ";
+    }
+
+    // ------------------------------------------------------------------
+    // Kick animation (Observer: the controller tells the board about the capture)
+    // ------------------------------------------------------------------
+
+    /** Observer: the controller reports a capture, the board starts the kick animation. */
+    @Override
+    public void onCapture(CaptureEvent event) {
+        endKick();
+        int attacker = cornerOf(turns.getPlayerColors()[event.getAttackerPlayer()]);
+        int victim = cornerOf(turns.getPlayerColors()[event.getVictimPlayer()]);
+        kick = new KickEvent(attacker, event.getAttackerPiece(), victim, event.getVictimPiece(),
+                event.getSquare(), kickClock.getAsLong());
+        kickTimer = new Timer(16, e -> {
+            repaint();
+            if (kick != null && kickSeconds() >= KickEvent.TOTAL) {
+                endKick();
+            }
+        });
+        kickTimer.start();
+        repaint();
+    }
+
+    /** Ends the kick (also when a new one starts) and lets the game go on. */
+    private void endKick() {
+        if (kickTimer != null) {
+            kickTimer.stop();
+            kickTimer = null;
+        }
+        boolean wasPlaying = kick != null;
+        kick = null;
+        Runnable next = kickFinished;
+        kickFinished = null;
+        if (wasPlaying) {
+            repaint();
+        }
+        if (next != null) {
+            next.run();
+        }
+    }
+
+    /** True while a kick animation is playing. */
+    public boolean isKickPlaying() {
+        return kick != null;
+    }
+
+    /** Length of the kick animation in seconds. */
+    public static double kickDurationSeconds() {
+        return KickEvent.TOTAL;
+    }
+
+    KickEvent kickEvent() {
+        return kick;
+    }
+
+    /** Seconds since the kick started, or -1 when there is none. */
+    double kickSeconds() {
+        KickEvent k = kick;
+        return k == null ? -1 : (kickClock.getAsLong() - k.startNanos) / 1e9;
+    }
+
+    /** For the render harness: replaces the clock of the animation. */
+    void setKickClock(LongSupplier clock) {
+        this.kickClock = clock;
     }
 
     // עדכון מיקום כלי יריב ללא שינוי התור הפעיל
@@ -490,8 +604,19 @@ public class BoardPanel extends JPanel {
     }
 
     public boolean showActivePieceFinished(int pieceIndex) {
-        if (pieceIndex < 0 || pieceIndex >= 4
-                || !piecesOnBoard[activeCorner][pieceIndex]
+        if (pieceIndex < 0 || pieceIndex >= 4) {
+            return false;
+        }
+        if (finishedPieces[activeCorner][pieceIndex] && !piecesOnBoard[activeCorner][pieceIndex]) {
+            if (isModelPieceFinished(activeCorner, pieceIndex)) {
+                selectedPieceIndex = pieceIndex;
+                clearHighlight();
+                repaint();
+                return true;
+            }
+            return false;
+        }
+        if (!piecesOnBoard[activeCorner][pieceIndex]
                 || finishedPieces[activeCorner][pieceIndex]) {
             return false;
         }
@@ -714,6 +839,8 @@ public class BoardPanel extends JPanel {
             animation.stop();
         }
 
+        animatingCorner = corner;
+        animatingPiece = pieceIndex;
         pieceSteps[corner][pieceIndex] = startStep;
         final int[] position = {startStep};
 
@@ -722,6 +849,9 @@ public class BoardPanel extends JPanel {
         animation.addActionListener(e -> {
             if (position[0] == targetStep) {
                 animation.stop();
+                animatingCorner = -1;
+                animatingPiece = -1;
+                syncFromModel();
                 if (onDone != null) {
                     onDone.run();
                 }
@@ -749,6 +879,8 @@ public class BoardPanel extends JPanel {
         if (animation != null && animation.isRunning()) {
             animation.stop();
         }
+        animatingCorner = activeCorner;
+        animatingPiece = pieceIndex;
         pieceSteps[activeCorner][pieceIndex] = startStep;
         final boolean forward = targetStep >= startStep;
         final int[] remaining = {
@@ -758,6 +890,9 @@ public class BoardPanel extends JPanel {
         animation.addActionListener(e -> {
             if (remaining[0] == 0) {
                 animation.stop();
+                animatingCorner = -1;
+                animatingPiece = -1;
+                syncFromModel();
                 if (onDone != null) {
                     onDone.run();
                 }
@@ -772,6 +907,86 @@ public class BoardPanel extends JPanel {
             repaint();
         });
         animation.start();
+    }
+
+    // ------------------------------------------------------------------
+    // Observer synchronization with GameController (Model -> Controller -> View)
+    // ------------------------------------------------------------------
+
+    @Override
+    public void propertyChange(PropertyChangeEvent evt) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            syncFromModel();
+        } else {
+            SwingUtilities.invokeLater(this::syncFromModel);
+        }
+    }
+
+    public void removeObservers() {
+        turns.removeCaptureListener(this);
+        turns.removeObserver(this);
+    }
+
+    public void syncFromModel() {
+        String[] colors = turns.getPlayerColors();
+        for (int player = 0; player < colors.length; player++) {
+            int corner = cornerOf(colors[player]);
+            int castleCount = 0;
+            for (int pieceIndex = 0; pieceIndex < 4; pieceIndex++) {
+                if (animation != null && animation.isRunning()
+                        && corner == animatingCorner && pieceIndex == animatingPiece) {
+                    if (castlePieces[corner][pieceIndex]) {
+                        castleCount++;
+                    }
+                    continue;
+                }
+                PieceState state = turns.getPieceState(player, pieceIndex);
+                boolean inCastle = state == PieceState.CASTLE;
+                castlePieces[corner][pieceIndex] = inCastle;
+                if (inCastle) {
+                    castleCount++;
+                }
+                piecesOnBoard[corner][pieceIndex] =
+                        state == PieceState.BOARD || state == PieceState.HOME_PATH;
+                piecesInHomePath[corner][pieceIndex] = state == PieceState.HOME_PATH;
+                finishedPieces[corner][pieceIndex] = state == PieceState.FINISHED;
+                piecesInInnerPath[corner][pieceIndex] =
+                        turns.isPieceInInnerPath(player, pieceIndex);
+                piecesInMiddlePath[corner][pieceIndex] =
+                        turns.isPieceInMiddlePath(player, pieceIndex);
+                pieceSteps[corner][pieceIndex] =
+                        inCastle ? 0 : turns.getPieceSteps(player, pieceIndex);
+            }
+            piecesInCastle[corner] = castleCount;
+        }
+        repaint();
+    }
+
+    private int playerIndexForCorner(int corner) {
+        String[] colors = turns.getPlayerColors();
+        for (int i = 0; i < colors.length; i++) {
+            if (cornerOf(colors[i]) == corner) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean isModelPieceInCastle(int corner, int pieceIndex) {
+        int player = playerIndexForCorner(corner);
+        return player >= 0 && turns.getPieceState(player, pieceIndex) == PieceState.CASTLE;
+    }
+
+    private boolean isModelPieceOnBoard(int corner, int pieceIndex) {
+        int player = playerIndexForCorner(corner);
+        if (player < 0) return false;
+        PieceState state = turns.getPieceState(player, pieceIndex);
+        return state == PieceState.BOARD || state == PieceState.HOME_PATH;
+    }
+
+    private boolean isModelPieceFinished(int corner, int pieceIndex) {
+        int player = playerIndexForCorner(corner);
+        return player >= 0 && turns.getPieceState(player, pieceIndex) == PieceState.FINISHED;
     }
 
     // ------------------------------------------------------------------
@@ -1057,6 +1272,7 @@ public class BoardPanel extends JPanel {
         for (int corner = 0; corner < 4; corner++) {
             for (int s = 0; s < 4; s++) {
                 if (!castlePieces[corner][s]) continue;
+                if (kick != null && kick.isVictim(corner, s)) continue;   // it is flying, see drawKick
                 double[] c = slotCenter(corner, s);
                 boolean hl = highlightCastle && corner == activeCorner;
                 piecePanel.drawPiece(
@@ -1071,6 +1287,9 @@ public class BoardPanel extends JPanel {
             for (int pieceIndex = 0; pieceIndex < 4; pieceIndex++) {
                 if (!piecesOnBoard[corner][pieceIndex]) {
                     continue;
+                }
+                if (kick != null && kick.isAttacker(corner, pieceIndex)) {
+                    continue;   // drawn by the kick
                 }
                 List<Point> route = routeForPlayerPiece(
                     corner, pieceIndex
@@ -1096,7 +1315,20 @@ public class BoardPanel extends JPanel {
             }
         }
         drawDoubleBlocks(g2, cs, ox, oy);
+        drawKick(g2, cs, ox, oy);
         g2.dispose();
+    }
+
+    /** The kick of a capture: the attacker kicks, the captured piece flies to its castle. */
+    private void drawKick(Graphics2D g2, int cs, int ox, int oy) {
+        KickEvent k = kick;
+        if (k == null) {
+            return;
+        }
+        double[] target = slotCenter(k.victimCorner, k.victimSlot);
+        KickPainter.draw(g2, piecePanel, cs, ox + (k.cell.x + 0.5) * cs, oy + (k.cell.y + 0.5) * cs,
+                target[0], target[1], CORNER_COLORS[k.attackerCorner], CORNER_COLORS[k.victimCorner],
+                KickStyle.CLASSIC, kickSeconds());
     }
 
     /** SRS 3.2.5.3.3 - a golden double ring marks every square that holds a Double Block. */

@@ -3,25 +3,37 @@ package Controller;
 import java.awt.Color;
 
 import java.awt.Point;
+import java.beans.PropertyChangeEvent;
+import java.beans.PropertyChangeListener;
+import java.beans.PropertyChangeSupport;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import Enums.PieceState;
 import Enums.Stage;
 import Enums.SquareType;
 import Model.Game;
 import Model.Piece;
 import Model.Player;
 import Model.QuestionEvent;
-import Model.QuestionEventCreator;
 import Model.Square;
+import Model.SurpriseEngine;
 import java.io.IOException;
 import Model.QuestionBank;
 import Model.QuestionRepository;
 
-/** Coordinates game setup, board state, questions, and game results. */
+/**
+ * Coordinates game setup, board state, questions, and game results.
+ *
+ * <p>Singleton design pattern: this is the central controller of the running game, so there is
+ * exactly one of it at a time. The constructor is private; {@link #createNewGame} starts a game
+ * and makes its controller the instance, and every part of the program that needs the controller
+ * asks {@link #getInstance()}, so no two parts can work with different copies of the game.
+ */
 public class GameController {
     public static final int PIECES_PER_PLAYER = Game.PIECES_PER_PLAYER;
     // board corner of each colour; the same order is used by the board view
@@ -35,21 +47,57 @@ public class GameController {
     private final TurnController turnController;
     // Command pattern: every move of a piece goes through the invoker, which logs it
     private final CommandInvoker commands = new CommandInvoker();
+    // Observer pattern: the views that want to hear about a capture (subject side)
+    private final List<CaptureListener> captureListeners = new CopyOnWriteArrayList<>();
+    // Observer pattern: forwards model changes to View observers without exposing Model to View
+    private final PropertyChangeSupport stateObservers = new PropertyChangeSupport(this);
     // מאגר השאלות שנטען מקובץ ה-CSV
     private final QuestionBank questionBank;
+    private final QuestionController questionController;
 
     // אירוע השאלה הנוכחי שנוצר באמצעות Factory Method
     private QuestionEvent currentQuestionEvent;
     private long startTimeMillis = -1;
     private long endTimeMillis = -1;
 
+    // Singleton: the one controller of the running game (replaced only when a new game starts)
+    private static GameController instance;
 
-	public GameController(Game game, MovementController pieces) {
+    /** The controller of the running game. */
+    public static synchronized GameController getInstance() {
+        if (instance == null) {
+            throw new IllegalStateException("No game has been started yet");
+        }
+        return instance;
+    }
+
+    /** True when a game has been started and its controller is the instance. */
+    public static synchronized boolean hasInstance() {
+        return instance != null;
+    }
+
+    /** Forgets the running game (for example when the player leaves it for the main menu). */
+    public static synchronized void clearInstance() {
+        instance = null;
+    }
+
+    /**
+     * Test seam: a separate controller over a model made by the test, which never becomes the
+     * instance of the program, so the tests do not disturb each other or the running game.
+     */
+    public static GameController forTesting(Game game, MovementController pieces) {
+        return new GameController(game, pieces);
+    }
+
+	private GameController(Game game, MovementController pieces) {
 	    this.game = game;
 	    this.pieces = pieces;
+        // Ensure question/surprise movement also respects Double Blocks in either direction.
+        this.pieces.setBlockResolver(this::getStepsBeforeBlock);
 	    this.turnController = new TurnController(game, pieces);
-	    this.surpriseController =
-	            new SurpriseController(game, pieces, this.turnController);
+	    // the surprise controller asks this controller about Double Blocks (SRS 3.2.5.3.4)
+	    this.surpriseController = new SurpriseController(
+	            game, pieces, this.turnController, new SurpriseEngine(), this);
 	
 	    // טעינת השאלות מתוך קובץ ה-CSV הקיים
 	    try {
@@ -63,52 +111,37 @@ public class GameController {
 	        );
 	    }
 	
+	    // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
+	    this.questionController = new QuestionController(questionBank);
+
 	    // אתחול אירוע שאלה קלה באמצעות Factory Method
 	    selectQuestion("easy");
 	
 	    initializeBoard();
+	    this.game.addObserver(this::forwardGameObserverEvent);
 	}
 
 
-    public static GameController createNewGame(
+    /**
+     * Starts a new game: its controller becomes the instance of the program (it replaces the one
+     * of the previous game) and is returned.
+     */
+    public static synchronized GameController createNewGame(
             String[] names, String[] colors, String difficulty) {
         String validationError = validatePlayers(names, colors);
         if (validationError != null) {
             throw new IllegalArgumentException(validationError);
         }
         Game game = new Game(createPlayers(names, colors), difficulty);
-        return new GameController(game, new MovementController(game));
+        instance = new GameController(game, new MovementController(game));
+        return instance;
     }
 
 	
 
-    // בחירת שאלה באמצעות Factory Method לפי רמת הקושי
+    // הבקר המרכזי יוצר את האירוע באמצעות ה-Factory Method הקיים.
     public void selectQuestion(String difficulty) {
-
-        if (difficulty == null || difficulty.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Question difficulty is required");
-        }
-
-        // בחירת היוצר המתאים לרמת הקושי
-        QuestionEventCreator creator = switch (
-                difficulty.trim().toLowerCase(java.util.Locale.ROOT)) {
-
-            case "easy" ->
-                    new QuestionEventCreator.Easy(questionBank);
-
-            case "medium" ->
-                    new QuestionEventCreator.Medium(questionBank);
-
-            case "hard" ->
-                    new QuestionEventCreator.Hard(questionBank);
-
-            default -> throw new IllegalArgumentException(
-                    "Unsupported question difficulty: " + difficulty);
-        };
-
-        // יצירת האירוע באמצעות Factory Method
-        currentQuestionEvent = creator.create();
+        currentQuestionEvent = questionController.createQuestionEvent(difficulty);
     }
 
     // בדיקת נכונות התשובה באמצעות האירוע הנוכחי
@@ -485,10 +518,82 @@ public class GameController {
             }
             // two pieces of one player on a square are a block, not a single piece
             if (count == 1 && commands.execute(new CaptureCommand(game, pieces, player, found))) {
+                notifyCapture(new CaptureEvent(movingPlayer, movingPiece, player, found, position));
                 return new int[]{player, found};
             }
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------ Observer (subject)
+
+    /** Registers a view that wants to be told about every capture. */
+    public void addCaptureListener(CaptureListener listener) {
+        if (listener != null && !captureListeners.contains(listener)) {
+            captureListeners.add(listener);
+        }
+    }
+
+    public void removeCaptureListener(CaptureListener listener) {
+        captureListeners.remove(listener);
+    }
+
+    private void notifyCapture(CaptureEvent event) {
+        for (CaptureListener listener : captureListeners) {
+            listener.onCapture(event);
+        }
+    }
+
+    // ------------------------------------------------------------------ Observer (Model <-> View bridge)
+
+    /** Registers a View observer to be notified whenever the game state changes. */
+    public void addObserver(PropertyChangeListener observer) {
+        if (observer == null) {
+            return;
+        }
+        for (PropertyChangeListener existing : stateObservers.getPropertyChangeListeners()) {
+            if (existing == observer) {
+                return;
+            }
+        }
+        stateObservers.addPropertyChangeListener(observer);
+    }
+
+    /** Unregisters a View observer so closed screens do not leak memory. */
+    public void removeObserver(PropertyChangeListener observer) {
+        if (observer != null) {
+            stateObservers.removePropertyChangeListener(observer);
+        }
+    }
+
+    /** Notifies all registered View observers that the game state changed. */
+    public void notifyObservers(String eventName) {
+        String property = (eventName == null || eventName.isBlank()) ? "gameState" : eventName;
+        stateObservers.firePropertyChange(property, null, null);
+    }
+
+    private void forwardGameObserverEvent(PropertyChangeEvent event) {
+        notifyObservers(event.getPropertyName());
+    }
+
+    public Stage getStage() {
+        return game.getStage();
+    }
+
+    public PieceState getPieceState(int playerIndex, int pieceIndex) {
+        return game.getPlayer(playerIndex).getPiece(pieceIndex).getState();
+    }
+
+    public int getPieceSteps(int playerIndex, int pieceIndex) {
+        return game.getPlayer(playerIndex).getPiece(pieceIndex).getSteps();
+    }
+
+    public boolean isPieceInInnerPath(int playerIndex, int pieceIndex) {
+        return game.getPlayer(playerIndex).getPiece(pieceIndex).isInInnerPath();
+    }
+
+    public boolean isPieceInMiddlePath(int playerIndex, int pieceIndex) {
+        return game.getPlayer(playerIndex).getPiece(pieceIndex).isInMiddlePath();
     }
 
     private void initializeBoard() {
