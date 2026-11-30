@@ -147,7 +147,7 @@ public final class PodiumCheck {
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     Game game = new Game(new Player[]{new Player("Ann", "Green"), new Player("Bob", "Red")}, "Easy");
-                    GameController controller = GameController.forTesting(game, new MovementController(game));
+                    GameController controller = TestPlayers.controllerFor(game, new MovementController(game));
                     JFrame frame = new JFrame();
                     GameScreen screen = new GameScreen(controller, "Easy", threeD);
                     frame.setContentPane(screen);

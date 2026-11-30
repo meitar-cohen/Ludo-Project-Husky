@@ -30,7 +30,7 @@ public final class SurpriseBlockCheck {
 
     private static final class Setup {
         final Game game = new Game(new Player[]{new Player("Ann", "Green"), new Player("Bob", "Red")}, "Easy");
-        final GameController controller = GameController.forTesting(game, new MovementController(game));
+        final GameController controller = TestPlayers.controllerFor(game, new MovementController(game));
         final SurpriseController surprises = controller.getSurpriseController();
 
         void place(int player, int piece, int steps) {

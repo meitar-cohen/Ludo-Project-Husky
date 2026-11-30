@@ -10,11 +10,16 @@ import java.io.OutputStreamWriter;
 import java.io.RandomAccessFile;
 import java.io.Writer;
 import java.text.SimpleDateFormat;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 import Model.Game;
 import Model.GameRecord;
@@ -33,10 +38,17 @@ public class HistoryController {
             + "1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,"
             + "game_duration(HH:MM:SS)";
 
+    // Several copies of the game may run at once (also threads of this one), and they all write to
+    // the same history file. Every read and write of the file happens under two locks: this one
+    // for the threads of this program, and an operating-system lock on a ".lock" file next to the
+    // history file for the other copies of the game.
+    private static final Object THREAD_LOCK = new Object();
+    private static final long LOCK_WAIT_MILLIS = 5_000;
+
     private final File historyFile;
-    private int skippedRows;
-    private String lastError;
-    private List<GameRecord> loadedHistory = Collections.emptyList();
+    private volatile int skippedRows;
+    private volatile String lastError;
+    private volatile List<GameRecord> loadedHistory = Collections.emptyList();
 
     /** Singleton design pattern: the one history manager of the application. */
     private static final HistoryController INSTANCE = new HistoryController(defaultHistoryFile());
@@ -57,14 +69,6 @@ public class HistoryController {
     }
 
     /**
-     * Test seam: a separate manager over another file (a temporary file in the tests), so the
-     * tests never touch the real history. The application itself only uses {@link #getInstance()}.
-     */
-    public static HistoryController forFile(File historyFile) {
-        return new HistoryController(historyFile);
-    }
-
-    /**
      * SRS 3.2.8.3.2 - 3.2.8.3.3 - adds the finished game to the history file.
      * A game is saved only once, and only if it was actually played (at least one roll).
      *
@@ -81,15 +85,18 @@ public class HistoryController {
             names[i] = i < ranking.length ? ranking[i].getName() : "";
         }
         try {
-            List<GameRecord> history = readGames();
-            int nextId = getNextGameId(history);
-            GameRecord record = new GameRecord(
-                    nextId,
-                    toFileDifficulty(game.getDifficulty()),
-                    formatTimestamp(new Date()),
-                    names,
-                    formatDuration(turns.getElapsedSeconds()));
-            appendRecord(record);
+            // reading the last id and adding the row is one step: no other copy of the game can
+            // add a row in between, so two games never get the same id
+            withFileLock(true, () -> {
+                int nextId = getNextGameId(readGamesUnlocked());
+                appendRecordUnlocked(new GameRecord(
+                        nextId,
+                        toFileDifficulty(game.getDifficulty()),
+                        formatTimestamp(new Date()),
+                        names,
+                        formatDuration(turns.getElapsedSeconds())));
+                return null;
+            });
             game.markSavedToHistory();
             return null;
         } catch (IOException | RuntimeException e) {
@@ -191,6 +198,11 @@ public class HistoryController {
     }
 
     public List<GameRecord> readGames() throws IOException {
+        // reading never has to create anything: if the lock file cannot be made, read without it
+        return withFileLock(false, this::readGamesUnlocked);
+    }
+
+    private List<GameRecord> readGamesUnlocked() throws IOException {
         List<GameRecord> games = new ArrayList<>();
         skippedRows = 0;
         if (!historyFile.exists()) {
@@ -225,6 +237,13 @@ public class HistoryController {
     }
 
     public void appendRecord(GameRecord record) throws IOException {
+        withFileLock(true, () -> {
+            appendRecordUnlocked(record);
+            return null;
+        });
+    }
+
+    private void appendRecordUnlocked(GameRecord record) throws IOException {
         ensureFileExists(historyFile);
         StringBuilder row = new StringBuilder();
         if (!endsWithLineBreak(historyFile)) {
@@ -274,9 +293,86 @@ public class HistoryController {
         if (folder != null && !folder.exists() && !folder.mkdirs()) {
             throw new IOException("Cannot create folder " + folder);
         }
+        // CREATE_NEW: if another copy of the game made the file a moment ago, it is left as it is
         try (Writer writer = new OutputStreamWriter(
-                new FileOutputStream(file), StandardCharsets.UTF_8)) {
+                java.nio.file.Files.newOutputStream(file.toPath(),
+                        StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+                StandardCharsets.UTF_8)) {
             writer.write(HISTORY_HEADER + "\r\n");
+        } catch (FileAlreadyExistsException alreadyThere) {
+            // nothing to do
+        }
+    }
+
+    /**
+     * Runs the action while this program (one thread at a time) and every other copy of the game
+     * keep their hands off the history file. If another copy holds the file for too long, the
+     * action is not run and an IOException says so (the screens show it as an error message).
+     *
+     * @param required false = when the lock file cannot be made, the action runs without the file lock
+     */
+    private <T> T withFileLock(boolean required, Callable<T> action) throws IOException {
+        synchronized (THREAD_LOCK) {
+            FileChannel channel = null;
+            FileLock lock = null;
+            try {
+                try {
+                    java.nio.file.Path lockFile = lockFile();
+                    java.nio.file.Files.createDirectories(lockFile.getParent());
+                    channel = FileChannel.open(lockFile,
+                            StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    lock = acquire(channel);
+                } catch (IOException cannotLock) {
+                    if (required || channel != null) {
+                        throw cannotLock;
+                    }
+                }
+                return action.call();
+            } catch (IOException | RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException(e);
+            } finally {
+                if (lock != null) {
+                    lock.release();
+                }
+                if (channel != null) {
+                    channel.close();
+                }
+            }
+        }
+    }
+
+    /**
+     * The lock file lives in the temporary folder of the computer, not next to the history file:
+     * nothing is left in the project, and it also works when the game runs from a folder that
+     * cannot be written. Every copy of the game works out the same name from the path of the file.
+     */
+    private java.nio.file.Path lockFile() {
+        String key = historyFile.toPath().toAbsolutePath().normalize().toString();
+        if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+            key = key.toLowerCase(java.util.Locale.ROOT);
+        }
+        return java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "ludo-locks",
+                "history-" + (key.hashCode() & 0xffffffffL) + ".lock");
+    }
+
+    private static FileLock acquire(FileChannel channel) throws IOException {
+        long deadline = System.nanoTime() + LOCK_WAIT_MILLIS * 1_000_000L;
+        while (true) {
+            FileLock lock = channel.tryLock();
+            if (lock != null) {
+                return lock;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new IOException("The history file is being used by another copy of the game");
+            }
+            try {
+                Thread.sleep(15);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Waiting for the history file was interrupted");
+            }
         }
     }
 

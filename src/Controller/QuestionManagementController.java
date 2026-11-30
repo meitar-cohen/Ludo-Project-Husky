@@ -39,37 +39,64 @@ public final class QuestionManagementController {
         return List.copyOf(records);
     }
 
+    // Another copy of the game (or another admin window) may have changed the file since this
+    // controller read it. So every change runs under the lock of the file, starts from the
+    // newest content of the file and applies only its own change to it: two changes made at the
+    // same time are both kept, and nothing is overwritten.
+
     public int add(Question question, String pattern,
             String coverage, String source) throws IOException {
-        List<QuestionRecord> updated = new ArrayList<>(records);
-        int id = records.stream().mapToInt(QuestionRecord::getId)
-                .max().orElse(0) + 1;
-        updated.add(new QuestionRecord(id, question, pattern, coverage, source));
-        saveAndApply(updated);
-        return id;
+        return QuestionRepository.underLock(csvPath, () -> {
+            reload();
+            List<QuestionRecord> updated = new ArrayList<>(records);
+            int id = records.stream().mapToInt(QuestionRecord::getId)
+                    .max().orElse(0) + 1;
+            updated.add(new QuestionRecord(id, question, pattern, coverage, source));
+            saveAndApply(updated);
+            return id;
+        });
     }
 
     public void update(int id, Question question, String pattern,
             String coverage, String source) throws IOException {
-        List<QuestionRecord> updated = new ArrayList<>(records);
-        int index = indexOf(id);
-        updated.set(index, new QuestionRecord(id, question, pattern, coverage, source));
-        saveAndApply(updated);
+        QuestionRepository.underLock(csvPath, () -> {
+            reload();
+            List<QuestionRecord> updated = new ArrayList<>(records);
+            int index = indexOf(id);
+            updated.set(index, new QuestionRecord(id, question, pattern, coverage, source));
+            saveAndApply(updated);
+            return null;
+        });
     }
 
     public void delete(int id) throws IOException {
-        if (records.size() <= MIN_QUESTIONS) {
-            throw new IllegalStateException(
-                    "At least 30 questions are required. Add a new question before deleting one.");
-        }
-        List<QuestionRecord> updated = new ArrayList<>(records);
-        updated.remove(indexOf(id));
-        saveAndApply(updated);
+        QuestionRepository.underLock(csvPath, () -> {
+            reload();
+            if (records.size() <= MIN_QUESTIONS) {
+                throw new IllegalStateException(
+                        "At least 30 questions are required. Add a new question before deleting one.");
+            }
+            List<QuestionRecord> updated = new ArrayList<>(records);
+            updated.remove(indexOf(id));
+            saveAndApply(updated);
+            return null;
+        });
     }
 
     /** שומר את הרשומות הקיימות לקובץ ה-CSV הפעיל (גם כשלא בוצעה עריכה). */
     public void save() throws IOException {
-        QuestionRepository.saveRecordsToCsv(csvPath, List.copyOf(records));
+        QuestionRepository.underLock(csvPath, () -> {
+            reload();
+            QuestionRepository.saveRecordsToCsv(csvPath, List.copyOf(records));
+            return null;
+        });
+    }
+
+    /** Replaces the records in memory with the newest content of the file (call it under the lock). */
+    private void reload() throws IOException {
+        List<QuestionRecord> newest = QuestionRepository.loadRecordsFromCsv(csvPath);
+        records.clear();
+        records.addAll(newest);
     }
 
     private int indexOf(int id) {

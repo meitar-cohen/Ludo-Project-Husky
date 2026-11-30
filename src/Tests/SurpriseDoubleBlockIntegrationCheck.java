@@ -21,7 +21,7 @@ public final class SurpriseDoubleBlockIntegrationCheck {
         final Game game = new Game(new Player[]{
                 new Player("A", "Green"), new Player("B", "Red")}, "Easy");
         final MovementController movement = new MovementController(game);
-        final GameController controller = GameController.forTesting(game, movement);
+        final GameController controller = TestPlayers.controllerFor(game, movement);
         final SurpriseController surprises = controller.getSurpriseController();
 
         void place(int player, int piece, int step) {

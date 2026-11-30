@@ -3,19 +3,30 @@ package Model;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.PushbackReader;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 /** קריאה ושמירה של שאלות בקובץ CSV, ללא תלות ב-Swing. */
 public final class QuestionRepository {
+
+    // Several copies of the game (and several threads) may read and edit the same question file.
+    // Whoever changes or reads it does that under two locks: this one for the threads of this
+    // program, and an operating-system lock on a ".lock" file next to the CSV for the other copies.
+    private static final Object THREAD_LOCK = new Object();
+    private static final long LOCK_WAIT_MILLIS = 5_000;
+    private static int lockDepth;      // how many times the running thread holds the lock (guarded by THREAD_LOCK)
 
     private static final String[] COLUMNS = {
             "QuestionID", "Difficulty", "Architectural pattern", "Question",
@@ -47,7 +58,90 @@ public final class QuestionRepository {
     }
 
     public static List<Question> loadProjectQuestions() throws IOException {
-        return loadFromCsv(getProjectCsvPath());
+        Path file = getProjectCsvPath();
+        // reading does not have to create anything: if the lock file cannot be made, read without it
+        return withLock(file, false, () -> loadFromCsv(file));
+    }
+
+    /**
+     * Runs the action while no other thread or copy of the game reads or changes the question file
+     * (a thread that already holds the lock may ask again). If another copy keeps the file for too
+     * long, the action is not run and an IOException says so.
+     */
+    public static <T> T underLock(Path file, Callable<T> action) throws IOException {
+        return withLock(file, true, action);
+    }
+
+    private static <T> T withLock(Path file, boolean required, Callable<T> action) throws IOException {
+        synchronized (THREAD_LOCK) {
+            FileChannel channel = null;
+            FileLock lock = null;
+            boolean held = lockDepth > 0;
+            try {
+                if (!held) {
+                    try {
+                        Path lockFile = lockFileFor(file);
+                        Files.createDirectories(lockFile.getParent());
+                        channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                        lock = acquire(channel);
+                    } catch (IOException cannotLock) {
+                        if (required || channel != null) {
+                            throw cannotLock;
+                        }
+                    }
+                }
+                lockDepth++;
+                try {
+                    return action.call();
+                } finally {
+                    lockDepth--;
+                }
+            } catch (IOException | RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException(e);
+            } finally {
+                if (lock != null) {
+                    lock.release();
+                }
+                if (channel != null) {
+                    channel.close();
+                }
+            }
+        }
+    }
+
+    /**
+     * The lock file lives in the temporary folder of the computer, not next to the question file:
+     * nothing is left in the project, and it also works when the game runs from a folder that
+     * cannot be written. Every copy of the game works out the same name from the path of the file.
+     */
+    private static Path lockFileFor(Path file) {
+        String key = file.toAbsolutePath().normalize().toString();
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            key = key.toLowerCase(Locale.ROOT);
+        }
+        return Path.of(System.getProperty("java.io.tmpdir"), "ludo-locks",
+                "questions-" + (key.hashCode() & 0xffffffffL) + ".lock");
+    }
+
+    private static FileLock acquire(FileChannel channel) throws IOException {
+        long deadline = System.nanoTime() + LOCK_WAIT_MILLIS * 1_000_000L;
+        while (true) {
+            FileLock lock = channel.tryLock();
+            if (lock != null) {
+                return lock;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new IOException("The question file is being used by another copy of the game");
+            }
+            try {
+                Thread.sleep(15);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Waiting for the question file was interrupted");
+            }
+        }
     }
 
     /** השיטה המקורית נשארת זמינה לכל מחלקות המשחק והבדיקות. */
@@ -99,6 +193,17 @@ public final class QuestionRepository {
      * כך כישלון בכתיבה לא משאיר CSV שנכתב חלקית.
      */
     public static void saveRecordsToCsv(Path file, List<QuestionRecord> records)
+            throws IOException {
+        if (file == null) {
+            throw new IllegalArgumentException("File and non-empty question list are required");
+        }
+        underLock(file, () -> {
+            saveRecordsToCsvLocked(file, records);
+            return null;
+        });
+    }
+
+    private static void saveRecordsToCsvLocked(Path file, List<QuestionRecord> records)
             throws IOException {
         if (file == null || records == null || records.isEmpty()) {
             throw new IllegalArgumentException("File and non-empty question list are required");

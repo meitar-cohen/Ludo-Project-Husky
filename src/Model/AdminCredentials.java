@@ -73,8 +73,12 @@ public final class AdminCredentials {
                 + "hash=" + Base64.getEncoder().encodeToString(hash) + "\n";
 
         // CREATE_NEW מונע החלפת סיסמה קיימת במקרה של שתי הפעלות במקביל.
-        Files.writeString(file, content, StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        try {
+            Files.writeString(file, content, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        } catch (java.nio.file.FileAlreadyExistsException otherCopy) {
+            throw new IllegalStateException("Admin password is already configured");
+        }
         restrictPermissions(file, false);
     }
 

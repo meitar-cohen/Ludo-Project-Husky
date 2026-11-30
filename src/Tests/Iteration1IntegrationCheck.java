@@ -31,7 +31,7 @@ public class Iteration1IntegrationCheck {
         // יצירת המודל, הבקר והלוח
         Game game = new Game(TestPlayers.of(names, colors), level);
         MovementController controllerPieces = new MovementController(game);
-        GameController controller = GameController.forTesting(game, controllerPieces);
+        GameController controller = TestPlayers.controllerFor(game, controllerPieces);
         BoardPanel board = new BoardPanel(controller);
 
         // 3.2.1 - מצב התחלתי של משחק

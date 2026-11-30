@@ -37,7 +37,7 @@ public class QuestionMoveTargetCheck {
 
         Game game = new Game(players, "Medium");
         MovementController movement = new MovementController(game);
-        GameController controller = GameController.forTesting(game, movement);
+        GameController controller = TestPlayers.controllerFor(game, movement);
 
         game.selectPiece(0);
         game.getSelectedPiece().setOnBoard(true);

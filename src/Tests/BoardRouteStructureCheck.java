@@ -55,7 +55,7 @@ public class BoardRouteStructureCheck {
     private static void checkModelOwnership(String[] colors) {
         Game game = new Game(TestPlayers.of(colors, colors), "Medium");
         GameController controller =
-                GameController.forTesting(game, new MovementController(game));
+                TestPlayers.controllerFor(game, new MovementController(game));
         GameController other =
                 TestPlayers.gameControllerForBoard("Medium", colors);
 

@@ -14,7 +14,7 @@ public class CastleChoiceCheck {
         Game game = new Game(TestPlayers.of(new String[] {"Blue", "Red"}, new String[] {"Blue", "Red"}), "Easy");
 
         MovementController controllerPieces = new MovementController(game);
-        GameController controller = GameController.forTesting(game, controllerPieces);
+        GameController controller = TestPlayers.controllerFor(game, controllerPieces);
 
         // לשחקן יש שלושה כלים בטירה וכלי אחד על הלוח
         game.setPiecesInCastle(3);
@@ -40,7 +40,7 @@ public class CastleChoiceCheck {
         Game empty = new Game(TestPlayers.of(new String[] {"Blue", "Red"}, new String[] {"Blue", "Red"}), "Easy");
 
         MovementController onlyCastlePieces = new MovementController(empty);
-        GameController onlyCastle = GameController.forTesting(empty, onlyCastlePieces);
+        GameController onlyCastle = TestPlayers.controllerFor(empty, onlyCastlePieces);
 
         onlyCastle.getTurnController().registerRollAndCheckThirdSix(6);
 
@@ -64,7 +64,7 @@ public class CastleChoiceCheck {
         zero.getSelectedPiece().setOnBoard(true);
 
         MovementController zeroControllerPieces = new MovementController(zero);
-        GameController zeroController = GameController.forTesting(zero, zeroControllerPieces);
+        GameController zeroController = TestPlayers.controllerFor(zero, zeroControllerPieces);
 
         zeroController.getTurnController().registerRollAndCheckThirdSix(6);
 

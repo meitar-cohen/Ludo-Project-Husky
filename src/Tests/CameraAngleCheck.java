@@ -47,7 +47,7 @@ public final class CameraAngleCheck {
 
     public static void main(String[] args) throws Exception {
         Game game = new Game(new Player[]{new Player("Ann", "Green"), new Player("Bob", "Red")}, "Easy");
-        GameController controller = GameController.forTesting(game, new MovementController(game));
+        GameController controller = TestPlayers.controllerFor(game, new MovementController(game));
         BoardPanel board = new BoardPanel(controller);
         board.setSize(700, 700);
 
