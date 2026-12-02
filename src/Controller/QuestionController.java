@@ -144,16 +144,8 @@ public final class QuestionController {
     }
 
     /** אימות נשאר אצל בקר האימות הקיים. */
-    public boolean authenticateAdmin(char[] password) throws IOException {
-        return authentication.authenticate(password);
-    }
-
-    public boolean requiresSetup() {
-        return authentication.requiresSetup();
-    }
-
-    public void setupPassword(char[] password, char[] confirmation) throws IOException {
-        authentication.setupPassword(password, confirmation);
+    public boolean authenticateAdmin(String username, char[] password) throws IOException {
+        return authentication.authenticate(username, password);
     }
 
     public List<Question> getAllQuestions() {
