@@ -191,6 +191,15 @@ public final class QuestionRepository {
     /** קריאת כל 11 העמודות לצורך עריכה ללא איבוד שדות נוספים. */
     public static List<QuestionRecord> loadRecordsFromCsv(Path file)
             throws IOException {
+        List<String> warnings = new ArrayList<>();
+        List<QuestionRecord> records = loadRecordsFromCsv(file, warnings);
+        if (!warnings.isEmpty()) throw new IOException(warnings.get(0));
+        return records;
+    }
+
+    /** Loads valid management rows and reports malformed rows without changing the file. */
+    public static List<QuestionRecord> loadRecordsFromCsv(Path file, List<String> warnings)
+            throws IOException {
         List<List<String>> rows = readRows(file);
         List<String> header = rows.get(0);
         requireColumns(header, COLUMNS);
@@ -198,19 +207,17 @@ public final class QuestionRepository {
         Set<Integer> ids = new HashSet<>();
         for (int i = 1; i < rows.size(); i++) {
             List<String> row = rows.get(i);
-            checkRowSize(row, header, i + 1);
             try {
+                checkRowSize(row, header, i + 1);
                 int id = Integer.parseInt(get(row, header, "QuestionID"));
-                if (!ids.add(id)) {
-                    throw new IllegalArgumentException("Duplicate QuestionID: " + id);
-                }
-                Question question = toQuestion(row, header, i + 1);
-                records.add(new QuestionRecord(id, question,
+                QuestionRecord record = new QuestionRecord(id, toQuestion(row, header, i + 1),
                         get(row, header, "Architectural pattern"),
                         get(row, header, "Advantages / disadvantages covered"),
-                        get(row, header, "Source")));
-            } catch (IllegalArgumentException ex) {
-                throw new IOException("Invalid CSV record " + (i + 1), ex);
+                        get(row, header, "Source"));
+                if (!ids.add(id)) throw new IllegalArgumentException("Duplicate QuestionID: " + id);
+                records.add(record);
+            } catch (IOException | IllegalArgumentException ex) {
+                warnings.add("Invalid CSV record " + (i + 1) + ": " + ex.getMessage());
             }
         }
         return records;

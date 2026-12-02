@@ -57,6 +57,9 @@ public final class QuestionManagementScreen extends JFrame {
     private final JTable table;
     private final JLabel counter = new JLabel();
     private final JTextArea preview = new JTextArea();
+    private final JButton addButton = button("+ Add Question", true, false);
+    private final JLabel bankStatus = label("Changes are saved immediately. Keep at least 30 questions.",
+            12, Font.PLAIN, MUTED);
     private final JButton editButton = button("Edit", false, false);
     private final JButton deleteButton = button("Delete", false, true);
 
@@ -150,14 +153,13 @@ public final class QuestionManagementScreen extends JFrame {
         JPanel toolbar = clearPanel(new BorderLayout());
         toolbar.add(label("QUESTION LIBRARY", 12, Font.BOLD, MUTED), BorderLayout.WEST);
         JPanel actions = clearPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        JButton add = button("+ Add Question", true, false);
-        add.addActionListener(e -> showForm(null));
+        addButton.addActionListener(e -> showForm(null));
         editButton.addActionListener(e -> {
             String[] selected = selectedRecord();
             if (selected != null) showForm(selected);
         });
         deleteButton.addActionListener(e -> deleteSelected());
-        actions.add(add);
+        actions.add(addButton);
         actions.add(editButton);
         actions.add(deleteButton);
         toolbar.add(actions, BorderLayout.EAST);
@@ -202,9 +204,7 @@ public final class QuestionManagementScreen extends JFrame {
 
     private JPanel createFooter() {
         JPanel footer = clearPanel(new BorderLayout());
-        JLabel note = label("Changes are saved immediately. Keep at least 30 questions.",
-                12, Font.PLAIN, MUTED);
-        footer.add(note, BorderLayout.WEST);
+        footer.add(bankStatus, BorderLayout.WEST);
         JButton back = button("Back to Main Menu", true, false);
         back.addActionListener(e -> returnToMainMenu());
         footer.add(back, BorderLayout.EAST);
@@ -255,6 +255,13 @@ public final class QuestionManagementScreen extends JFrame {
                     record[ROW_PATTERN]});
         }
         counter.setText(records.size() + " QUESTIONS");
+        List<String> warnings = controller.getManagementLoadWarnings();
+        if (!warnings.isEmpty()) {
+            bankStatus.setText("Warning: " + warnings.size() + " invalid CSV record(s) skipped. Read-only; repair and reopen.");
+            bankStatus.setForeground(RED);
+            bankStatus.setToolTipText(warnings.get(0));
+        }
+        addButton.setEnabled(warnings.isEmpty());
         int targetRow = records.isEmpty() ? -1 : 0;
         for (int row = 0; row < model.getRowCount(); row++) {
             if (((Integer) model.getValueAt(row, 0)) == selectedId) {
@@ -281,8 +288,9 @@ public final class QuestionManagementScreen extends JFrame {
 
     private void updatePreview() {
         String[] record = selectedRecord();
-        editButton.setEnabled(record != null);
-        deleteButton.setEnabled(record != null);
+        boolean editable = controller.getManagementLoadWarnings().isEmpty();
+        editButton.setEnabled(record != null && editable);
+        deleteButton.setEnabled(record != null && editable);
         if (record == null) {
             preview.setText("Select a question to view its answers.");
             return;

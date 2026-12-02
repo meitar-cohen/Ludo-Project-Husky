@@ -14,9 +14,9 @@ import View.QuestionManagementScreen;
 
 /**
  * פתיחת ממשק הניהול על עותק CSV זמני בלבד.
- * לצורכי בדיקת הממשק עד לחיבור מסך הזדהות המנהל בשלב 20.
+ * Manual preview: close the window yourself; not part of automated regression.
  */
-public final class QuestionManagementViewPreviewCheck {
+public final class QuestionManagementViewPreview {
     public static void main(String[] args) throws Exception {
         Path folder = Files.createTempDirectory("ludo-admin-preview-");
         Path copy = folder.resolve("questions_Husky.csv");

@@ -104,6 +104,36 @@ public final class QuestionManagementScreenFlowCheck {
             System.out.println("PASS - Add button opens independent editor");
             System.out.println("PASS - saving updates CSV metadata and refreshes the management table");
             System.out.println("PASS - original question bank unchanged");
+            // A damaged bank can be inspected, but must not be rewritten from partial data.
+            Files.writeString(csv, "invalid,record\n", java.nio.file.StandardOpenOption.APPEND);
+            byte[] damaged = Files.readAllBytes(csv);
+            QuestionManagementController damagedBackend = new QuestionManagementController(csv);
+            check(damagedBackend.getQuestions().size() == 31, "Valid records were lost");
+            check(damagedBackend.getLoadWarnings().size() == 1, "Missing load warning");
+            SwingUtilities.invokeAndWait(() -> {
+                screen[0] = new QuestionManagementScreen(damagedBackend);
+                screen[0].setVisible(true);
+                JTable table = find(screen[0].getContentPane(), JTable.class, null);
+                check(table.getRowCount() == 31, "Damaged bank did not show valid records");
+                for (String button : new String[]{"+ Add Question", "Edit", "Delete"}) {
+                    check(!find(screen[0].getContentPane(), JButton.class, button).isEnabled(),
+                            "Write action enabled on damaged bank: " + button);
+                }
+                check(hasWarning(screen[0].getContentPane()), "Visible warning missing");
+                screen[0].dispose();
+            });
+            try {
+                damagedBackend.save();
+                throw new AssertionError("Damaged bank could be saved");
+            } catch (java.io.IOException expected) { /* read-only */ }
+            check(java.util.Arrays.equals(damaged, Files.readAllBytes(csv)), "Damaged CSV modified");
+            System.out.println("PASS - malformed records skipped; warning shown and writes blocked");
+            Files.delete(csv);
+            try {
+                new QuestionManagementController(csv);
+                throw new AssertionError("Missing CSV was accepted");
+            } catch (java.io.IOException expected) { /* login already presents this error */ }
+            System.out.println("PASS - missing CSV rejected with an IOException");
             System.out.println("All management screen flow checks passed.");
         } finally {
             if (screen[0] != null) {
@@ -112,6 +142,15 @@ public final class QuestionManagementScreenFlowCheck {
             Files.deleteIfExists(csv);
             Files.deleteIfExists(temp);
         }
+    }
+
+    private static boolean hasWarning(Container container) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof javax.swing.JLabel label && label.getText() != null
+                    && label.getText().contains("invalid CSV record(s) skipped")) return true;
+            if (child instanceof Container nested && hasWarning(nested)) return true;
+        }
+        return false;
     }
 
     private static void collectAreas(Container root, java.util.List<JTextArea> target) {

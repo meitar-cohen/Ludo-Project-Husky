@@ -203,6 +203,10 @@ public final class QuestionController {
         return manager().getQuestions().size() >= 30;
     }
 
+    public List<String> getManagementLoadWarnings() {
+        return manager().getLoadWarnings();
+    }
+
     public String getLoadError() {
         return loadError;
     }
