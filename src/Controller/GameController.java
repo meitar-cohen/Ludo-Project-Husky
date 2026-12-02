@@ -55,6 +55,7 @@ public class GameController {
     private final PropertyChangeSupport stateObservers = new PropertyChangeSupport(this);
     // מאגר השאלות שנטען מקובץ ה-CSV
     private QuestionBank questionBank;
+    private List<String> questionLoadWarnings = List.of();
     private QuestionController questionController;
 
     // אירוע השאלה הנוכחי שנוצר באמצעות Factory Method
@@ -100,6 +101,27 @@ public class GameController {
 
     /** Sets up the given game in this controller and forgets everything of the previous game. */
     private synchronized void startGame(Game game, MovementController pieces) {
+        // בודקים את המאגר לפני איפוס מצב המשחק הקודם ב-Singleton.
+        List<String> warnings = new ArrayList<>();
+        QuestionBank loadedBank;
+        try {
+            var questions = QuestionRepository.loadProjectQuestions(warnings);
+            if (questions.size() < 30) {
+                throw new IllegalStateException("The question bank must contain at least 30 valid questions. Found: "
+                        + questions.size() + ". Invalid records skipped: " + warnings.size());
+            }
+            loadedBank = new QuestionBank(questions);
+            for (String level : List.of("easy", "medium", "hard")) {
+                if (loadedBank.getCountForDifficulty(level) == 0) {
+                    throw new IllegalStateException("The question bank has no valid " + level + " questions.");
+                }
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException(
+                    "Unable to load the question CSV. Check that the file exists and is valid.",
+                    exception);
+        }
+
         this.game = game;
         this.pieces = pieces;
         commands.clear();
@@ -117,17 +139,9 @@ public class GameController {
         this.surpriseController = new SurpriseController(
                 game, pieces, this.turnController, new SurpriseEngine(), this);
 
-        // טעינת השאלות מתוך קובץ ה-CSV הקיים
-        try {
-            this.questionBank = new QuestionBank(
-                    QuestionRepository.loadProjectQuestions()
-            );
-        } catch (IOException exception) {
-            throw new IllegalStateException(
-                    "Unable to load questions from CSV",
-                    exception
-            );
-        }
+        // מחליפים את המאגר והאזהרות רק לאחר טעינה תקינה.
+        this.questionBank = loadedBank;
+        this.questionLoadWarnings = List.copyOf(warnings);
 
         // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
         this.questionController = new QuestionController(questionBank);
@@ -140,6 +154,11 @@ public class GameController {
     }
 
 	
+
+    /** דיווחים על רשומות פגומות שדולגו בעת אתחול המשחק האחרון. */
+    public List<String> getQuestionLoadWarnings() {
+        return questionLoadWarnings;
+    }
 
     // הבקר המרכזי יוצר את האירוע באמצעות ה-Factory Method הקיים.
     public void selectQuestion(String difficulty) {
