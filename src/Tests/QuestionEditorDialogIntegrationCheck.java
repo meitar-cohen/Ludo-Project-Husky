@@ -11,7 +11,7 @@ import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 
 import Controller.QuestionManagementController;
-import Model.Question;
+import Controller.QuestionController;
 import Model.QuestionRecord;
 import Model.QuestionRepository;
 import View.QuestionEditorDialog;
@@ -54,10 +54,16 @@ public final class QuestionEditorDialogIntegrationCheck {
                     StandardCopyOption.REPLACE_EXISTING);
             QuestionManagementController controller = new QuestionManagementController(csv);
             QuestionRecord existing = controller.getQuestions().get(0);
+            QuestionController facade = new QuestionController(controller);
+            String[] row = facade.getQuestionRows().get(0);
+            // Modifying presentation data must not change the Model.
+            row[QuestionController.ROW_TEXT] = "Detached data";
+            check(facade.getQuestionRows().get(0)[QuestionController.ROW_TEXT]
+                    .equals(existing.getQuestion().getText()), "Presentation data modified Model");
+            int[] savedId = {-1};
             SwingUtilities.invokeAndWait(() -> {
-                QuestionEditorDialog dialog = new QuestionEditorDialog(null, existing,
-                        (question, pattern, coverage, source) -> controller.update(
-                                existing.getId(), question, pattern, coverage, source));
+                QuestionEditorDialog dialog = new QuestionEditorDialog(null,
+                        facade.getQuestionRows().get(0), facade, id -> savedId[0] = id);
                 check(dialog.getTitle().contains("Edit Question #" + existing.getId()),
                         "Editor did not receive existing question ID");
                 JTextArea field = findTextArea(dialog.getContentPane(),
@@ -69,6 +75,7 @@ public final class QuestionEditorDialogIntegrationCheck {
                 save.doClick();
                 check(!dialog.isDisplayable(), "Editor did not close on successful save");
             });
+            check(savedId[0] == existing.getId(), "Editor callback did not report saved ID");
             QuestionRecord saved = controller.getQuestions().get(0);
             check(saved.getQuestion().getText().equals("UML dialog edit test"),
                     "Editor failed to save the question");
