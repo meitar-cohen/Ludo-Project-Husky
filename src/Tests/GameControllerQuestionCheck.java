@@ -1,6 +1,13 @@
 
 package Tests;
 
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Window;
+import java.lang.reflect.Field;
+import javax.swing.*;
+import View.PlayerSetupPanel;
+import View.GameScreen;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -29,6 +36,21 @@ public class GameControllerQuestionCheck {
     public static void main(String[] args) throws Exception {
         if (args.length == 1 && "startup-fixtures".equals(args[0])) {
             checkStartupFixtures();
+            return;
+        }
+
+        if (args.length == 1 && "ui-startup-fixtures".equals(args[0])) {
+            try {
+                checkUiStartupFixtures();
+            } finally {
+                SwingUtilities.invokeAndWait(() -> {
+                    for (Window window : Window.getWindows()) window.dispose();
+                });
+            }
+            System.exit(0);
+        }
+        if (args.length == 1 && "ui".equals(args[0])) {
+            runIsolatedStartupChecks(true);
             return;
         }
 
@@ -102,14 +124,14 @@ public class GameControllerQuestionCheck {
                 "PASS - 300 selections match CSV, level and answer");
 
         // בדיקת תקלות על עותק מבודד, בלי לשנות את המאגר האמיתי.
-        runIsolatedStartupChecks();
+        runIsolatedStartupChecks(false);
 
         System.out.println(
                 "All game controller question checks passed.");
     }
     // מעתיקים רק את המחלקות המקומפלות למיקום זמני, כדי שנתיב ה-CSV
     // של תהליך הבדיקה לא יצביע בטעות על קובץ השאלות של הפרויקט.
-    private static void runIsolatedStartupChecks() throws Exception {
+    private static void runIsolatedStartupChecks(boolean ui) throws Exception {
         Path temporary = Files.createTempDirectory("ludo-question-startup-");
         Process process = null;
         try {
@@ -132,9 +154,10 @@ public class GameControllerQuestionCheck {
             String executable = System.getProperty("os.name").startsWith("Windows")
                     ? "java.exe" : "java";
             Path java = Path.of(System.getProperty("java.home"), "bin", executable);
-            process = new ProcessBuilder(java.toString(), "-Djava.awt.headless=true",
+            process = new ProcessBuilder(java.toString(), "-Djava.awt.headless=" + !ui,
                     "-cp", testClasspath.toString(),
-                    GameControllerQuestionCheck.class.getName(), "startup-fixtures")
+                    GameControllerQuestionCheck.class.getName(),
+                    ui ? "ui-startup-fixtures" : "startup-fixtures")
                     .directory(temporary.toFile()).inheritIO().start();
             check(process.waitFor(30, TimeUnit.SECONDS), "Startup checks timed out");
             check(process.exitValue() == 0, "Isolated startup checks failed");
@@ -217,5 +240,95 @@ public class GameControllerQuestionCheck {
         check(controller.getPlayerCount() == 3 && controller.getQuestionLoadWarnings().isEmpty(),
                 "Valid restart failed or warnings were not cleared");
         System.out.println("PASS - Valid restart clears previous warnings and accepts more than 30 questions");
+    }
+
+    // בדיקת ממשק אמיתית: הקובץ הזמני מבודד מהמאגר המקורי כמו בבדיקות הבקר.
+    private static void checkUiStartupFixtures() throws Exception {
+        Path csv = QuestionRepository.getProjectCsvPath();
+        Files.createDirectories(csv.getParent());
+        verifySetupDialog("Question Bank Error", "Unable to load", false);
+        System.out.println("PASS - Missing CSV shows error and keeps player setup open");
+        Files.writeString(csv, fixture(29, true));
+        verifySetupDialog("Question Bank Error", "at least 30 valid questions", false);
+        System.out.println("PASS - Insufficient bank shows error and keeps player setup open");
+        Files.writeString(csv, fixture(30, true) + "31,broken\n");
+        verifySetupDialog("Question Bank Warning", "Skipped: 1", true);
+        System.out.println("PASS - Malformed record shows warning and valid game starts");
+        Files.writeString(csv, fixture(30, true));
+        verifySetupDialog(null, null, true);
+        System.out.println("PASS - Valid bank starts without warning");
+    }
+
+    private static void verifySetupDialog(String title, String message, boolean starts)
+            throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame frame = new JFrame("Setup Test");
+            PlayerSetupPanel setup = new PlayerSetupPanel(2, "Easy");
+            frame.setContentPane(setup);
+            frame.pack();
+            frame.setVisible(true);
+            boolean[] seen = {false};
+            String[] observed = {null};
+            Timer timer = new Timer(50, event -> {
+                for (Window window : Window.getWindows()) {
+                    if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                    if ("Ludo - Choose Version".equals(dialog.getTitle())) {
+                        dialog.getRootPane().getDefaultButton().doClick(0);
+                    } else {
+                        JOptionPane pane = findOptionPane(dialog);
+                        seen[0] = true;
+                        observed[0] = dialog.getTitle() + ": "
+                                + (pane == null ? "" : pane.getMessage());
+                        dialog.dispose();
+                    }
+                }
+            });
+            try {
+                Field names = PlayerSetupPanel.class.getDeclaredField("nameFields");
+                names.setAccessible(true);
+                JTextField[] fields = (JTextField[]) names.get(setup);
+                fields[0].setText("Alice");
+                fields[1].setText("Bob");
+                JButton start = findButton(setup, "Start Game");
+                check(start != null, "Start Game button missing");
+                timer.start();
+                start.doClick(0);
+                check(seen[0] == (title != null), "Unexpected dialog: " + observed[0]);
+                if (title != null) {
+                    check(observed[0].startsWith(title + ":") && observed[0].contains(message),
+                            "Unexpected dialog content: " + observed[0]);
+                }
+                check(starts ? frame.getContentPane() instanceof GameScreen
+                        : frame.getContentPane() == setup && "Setup Test".equals(frame.getTitle()),
+                        "Unexpected screen after starting game");
+            } catch (ReflectiveOperationException exception) {
+                throw new AssertionError(exception);
+            } finally {
+                timer.stop();
+                frame.dispose();
+            }
+        });
+    }
+
+    private static JOptionPane findOptionPane(Container container) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JOptionPane pane) return pane;
+            if (child instanceof Container nested) {
+                JOptionPane pane = findOptionPane(nested);
+                if (pane != null) return pane;
+            }
+        }
+        return null;
+    }
+
+    private static JButton findButton(Container container, String text) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JButton button && text.equals(button.getText())) return button;
+            if (child instanceof Container nested) {
+                JButton button = findButton(nested, text);
+                if (button != null) return button;
+            }
+        }
+        return null;
     }
 }
