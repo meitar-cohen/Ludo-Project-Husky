@@ -59,8 +59,14 @@ public final class QuestionRepository {
 
     public static List<Question> loadProjectQuestions() throws IOException {
         Path file = getProjectCsvPath();
-        // reading does not have to create anything: if the lock file cannot be made, read without it
         return withLock(file, false, () -> loadFromCsv(file));
+    }
+
+    /** טעינת שאלות המשחק תוך איסוף דיווחים על רשומות פגומות. */
+    public static List<Question> loadProjectQuestions(List<String> warnings) throws IOException {
+        Path file = getProjectCsvPath();
+        // מנגנון הנעילה הקיים נשמר ללא שינוי.
+        return withLock(file, false, () -> loadFromCsv(file, warnings));
     }
 
     /**
@@ -146,6 +152,17 @@ public final class QuestionRepository {
 
     /** השיטה המקורית נשארת זמינה לכל מחלקות המשחק והבדיקות. */
     public static List<Question> loadFromCsv(Path file) throws IOException {
+        List<String> warnings = new ArrayList<>();
+        List<Question> questions = loadFromCsv(file, warnings);
+        if (!warnings.isEmpty()) {
+            throw new IOException(warnings.get(0));
+        }
+        return questions;
+    }
+
+    /** מדלגת על רשומות פגומות ומחזירה את פרטי השגיאות למי שקורא למתודה. */
+    public static List<Question> loadFromCsv(Path file, List<String> warnings)
+            throws IOException {
         List<List<String>> rows = readRows(file);
         List<String> header = rows.get(0);
         requireColumns(header, "Difficulty", "Question", "Answer 1",
@@ -154,8 +171,19 @@ public final class QuestionRepository {
         List<Question> questions = new ArrayList<>();
         for (int i = 1; i < rows.size(); i++) {
             List<String> row = rows.get(i);
-            checkRowSize(row, header, i + 1);
-            questions.add(toQuestion(row, header, i + 1));
+            try {
+                checkRowSize(row, header, i + 1);
+                Question question = toQuestion(row, header, i + 1);
+                String level = question.getDifficulty();
+                if (!"easy".equalsIgnoreCase(level)
+                        && !"medium".equalsIgnoreCase(level)
+                        && !"hard".equalsIgnoreCase(level)) {
+                    throw new IOException("Invalid difficulty: " + level);
+                }
+                questions.add(question);
+            } catch (IOException ex) {
+                warnings.add("CSV record " + (i + 1) + ": " + ex.getMessage());
+            }
         }
         return questions;
     }

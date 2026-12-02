@@ -3,6 +3,9 @@ package Tests;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.ArrayList;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import Model.Question;
 import Model.QuestionRepository;
@@ -84,7 +87,51 @@ public class QuestionRepositoryCheck {
 
         System.out.println("PASS - CSV quoted fields");
 
+        checkMalformedRecords();
+
         System.out.println(
                 "All question repository checks passed.");
+    }
+    // בדיקת רשומות פגומות לצד רשומות תקינות, ללא שינוי במאגר האמיתי.
+    private static void checkMalformedRecords() throws IOException {
+        Path file = Files.createTempFile("questions-invalid-", ".csv");
+        try {
+            Files.writeString(file,
+                    "Difficulty,Question,Answer 1,Answer 2,Answer 3,Answer 4,Correct answer (1-4)\n"
+                    + "Easy,First valid question,A,B,C,D,1\n"
+                    + "Easy,Missing columns,A,B\n"
+                    + "Medium,Invalid answer,A,B,C,D,5\n"
+                    + "Unknown,Invalid difficulty,A,B,C,D,1\n"
+                    + "Hard,Empty option,A,,C,D,1\n"
+                    + "Hard,Last valid question,A,B,C,D,2\n");
+
+            List<String> warnings = new ArrayList<>();
+            List<Question> questions = QuestionRepository.loadFromCsv(file, warnings);
+            check(questions.size() == 2, "Only valid questions should be loaded");
+            check(warnings.size() == 4, "Every invalid record should be reported");
+            check(questions.get(0).getText().equals("First valid question"),
+                    "First valid question was lost");
+            check(questions.get(1).getText().equals("Last valid question"),
+                    "Loading did not continue after invalid records");
+            try {
+                QuestionRepository.loadFromCsv(file);
+                throw new AssertionError("Strict loading must reject invalid records");
+            } catch (IOException expected) {
+                // מסלול הטעינה הקיים נשאר מחמיר עד שילוב הדיווח בבקר המשחק.
+            }
+            Files.writeString(file,
+                    "Difficulty,Question,Answer 1,Answer 2,Answer 3,Answer 4,Correct answer (1-4)\n"
+                    + "Easy,\"Unclosed quoted field,A,B,C,D,1\n");
+            try {
+                QuestionRepository.loadFromCsv(file, new ArrayList<>());
+                throw new AssertionError("Unclosed CSV quote must not be silently ignored");
+            } catch (IOException expected) {
+                // אי אפשר לבודד רשומות כשהמבנה התחבירי של הקובץ אינו תקין.
+            }
+            System.out.println("PASS - Malformed records skipped and reported");
+            System.out.println("PASS - Strict loading and broken CSV structure rejected");
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 }
