@@ -13,11 +13,12 @@ import View.QuestionDialog;
 
 /**
  * בדיקה חזותית של חלון השאלות.
+ * Manual acceptance: requires human input and an uninterrupted desktop.
  * בודקת תשובות נכונות ושגויות בכל רמות הקושי.
  */
-public final class QuestionDialogVisualCheck {
+public final class QuestionDialogManualTest {
 
-    private QuestionDialogVisualCheck() {
+    private QuestionDialogManualTest() {
     }
 
     // בדיקת תנאי

@@ -33,11 +33,10 @@ public final class QuestionControllerUmlCheck {
             AdminAuthController auth = new AdminAuthController(new AdminCredentials(authFile));
             QuestionController controller = new QuestionController(csv, auth);
 
-            check(controller.requiresSetup(), "Admin should require setup");
             char[] pass = "UmlOnly!2026".toCharArray();
-            controller.setupPassword(pass, pass);
-            check(controller.authenticateAdmin(pass), "Admin login failed");
-            check(!controller.authenticateAdmin("wrong-password".toCharArray()),
+            new AdminCredentials(authFile).create(pass);
+            check(controller.authenticateAdmin("admin", pass), "Admin login failed");
+            check(!controller.authenticateAdmin("admin", "wrong-password".toCharArray()),
                     "Incorrect administrator password accepted");
             System.out.println("PASS - administrator authentication through QuestionController");
 

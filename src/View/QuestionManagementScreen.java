@@ -39,8 +39,7 @@ import javax.swing.table.DefaultTableModel;
 
 import Controller.QuestionController;
 import Controller.QuestionManagementController;
-import Model.Question;
-import Model.QuestionRecord;
+import static Controller.QuestionController.*;
 
 /** ממשק ניהול שאלות - עובד מול ה-Controller ושומר שינויים לקובץ CSV. */
 public final class QuestionManagementScreen extends JFrame {
@@ -58,6 +57,9 @@ public final class QuestionManagementScreen extends JFrame {
     private final JTable table;
     private final JLabel counter = new JLabel();
     private final JTextArea preview = new JTextArea();
+    private final JButton addButton = button("+ Add Question", true, false);
+    private final JLabel bankStatus = label("Changes are saved immediately. Keep at least 30 questions.",
+            12, Font.PLAIN, MUTED);
     private final JButton editButton = button("Edit", false, false);
     private final JButton deleteButton = button("Delete", false, true);
 
@@ -151,14 +153,13 @@ public final class QuestionManagementScreen extends JFrame {
         JPanel toolbar = clearPanel(new BorderLayout());
         toolbar.add(label("QUESTION LIBRARY", 12, Font.BOLD, MUTED), BorderLayout.WEST);
         JPanel actions = clearPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        JButton add = button("+ Add Question", true, false);
-        add.addActionListener(e -> showForm(null));
+        addButton.addActionListener(e -> showForm(null));
         editButton.addActionListener(e -> {
-            QuestionRecord selected = selectedRecord();
+            String[] selected = selectedRecord();
             if (selected != null) showForm(selected);
         });
         deleteButton.addActionListener(e -> deleteSelected());
-        actions.add(add);
+        actions.add(addButton);
         actions.add(editButton);
         actions.add(deleteButton);
         toolbar.add(actions, BorderLayout.EAST);
@@ -203,9 +204,7 @@ public final class QuestionManagementScreen extends JFrame {
 
     private JPanel createFooter() {
         JPanel footer = clearPanel(new BorderLayout());
-        JLabel note = label("Changes are saved immediately. Keep at least 30 questions.",
-                12, Font.PLAIN, MUTED);
-        footer.add(note, BorderLayout.WEST);
+        footer.add(bankStatus, BorderLayout.WEST);
         JButton back = button("Back to Main Menu", true, false);
         back.addActionListener(e -> returnToMainMenu());
         footer.add(back, BorderLayout.EAST);
@@ -246,17 +245,23 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private void refresh(int selectedId) {
-        List<QuestionRecord> records = controller.getQuestionRecords();
+        List<String[]> records = controller.getQuestionRows();
         model.setRowCount(0);
-        for (QuestionRecord record : records) {
-            Question q = record.getQuestion();
-            String text = q.getText().replace('\n', ' ').replace('\r', ' ');
-            model.addRow(new Object[]{record.getId(), text,
-                    q.getDifficulty().toUpperCase(),
-                    Character.toString((char) ('A' + q.getCorrectIndex())),
-                    record.getArchitecturalPattern()});
+        for (String[] record : records) {
+            String text = record[ROW_TEXT].replace('\n', ' ').replace('\r', ' ');
+            model.addRow(new Object[]{Integer.parseInt(record[ROW_ID]), text,
+                    record[ROW_DIFFICULTY].toUpperCase(),
+                    Character.toString((char) ('A' + Integer.parseInt(record[ROW_CORRECT]))),
+                    record[ROW_PATTERN]});
         }
         counter.setText(records.size() + " QUESTIONS");
+        List<String> warnings = controller.getManagementLoadWarnings();
+        if (!warnings.isEmpty()) {
+            bankStatus.setText("Warning: " + warnings.size() + " invalid CSV record(s) skipped. Read-only; repair and reopen.");
+            bankStatus.setForeground(RED);
+            bankStatus.setToolTipText(warnings.get(0));
+        }
+        addButton.setEnabled(warnings.isEmpty());
         int targetRow = records.isEmpty() ? -1 : 0;
         for (int row = 0; row < model.getRowCount(); row++) {
             if (((Integer) model.getValueAt(row, 0)) == selectedId) {
@@ -271,65 +276,55 @@ public final class QuestionManagementScreen extends JFrame {
         updatePreview();
     }
 
-    private QuestionRecord selectedRecord() {
+    private String[] selectedRecord() {
         int row = table.getSelectedRow();
         if (row < 0) return null;
         int id = (Integer) model.getValueAt(table.convertRowIndexToModel(row), 0);
-        for (QuestionRecord record : controller.getQuestionRecords()) {
-            if (record.getId() == id) return record;
+        for (String[] record : controller.getQuestionRows()) {
+            if (Integer.parseInt(record[ROW_ID]) == id) return record;
         }
         return null;
     }
 
     private void updatePreview() {
-        QuestionRecord record = selectedRecord();
-        editButton.setEnabled(record != null);
-        deleteButton.setEnabled(record != null);
+        String[] record = selectedRecord();
+        boolean editable = controller.getManagementLoadWarnings().isEmpty();
+        editButton.setEnabled(record != null && editable);
+        deleteButton.setEnabled(record != null && editable);
         if (record == null) {
             preview.setText("Select a question to view its answers.");
             return;
         }
-        Question q = record.getQuestion();
-        StringBuilder summary = new StringBuilder(q.getText()).append("\n\n");
-        String[] answers = q.getOptions();
-        for (int i = 0; i < answers.length; i++) {
-            summary.append(i == q.getCorrectIndex() ? "[CORRECT] " : "");
+        StringBuilder summary = new StringBuilder(record[ROW_TEXT]).append("\n\n");
+        for (int i = 0; i < 4; i++) {
+            summary.append(i == Integer.parseInt(record[ROW_CORRECT]) ? "[CORRECT] " : "");
             summary.append((char) ('A' + i)).append(". ")
-                    .append(answers[i]).append("\n");
+                    .append(record[ROW_FIRST_ANSWER + i]).append("\n");
         }
         preview.setText(summary.toString());
         preview.setCaretPosition(0);
     }
 
     private void deleteSelected() {
-        QuestionRecord record = selectedRecord();
+        String[] record = selectedRecord();
         if (record == null) return;
         int response = JOptionPane.showConfirmDialog(this,
-                "Delete question #" + record.getId() + "?\n"
+                "Delete question #" + Integer.parseInt(record[ROW_ID]) + "?\n"
                         + "This change will be saved to the CSV file.",
                 "Confirm deletion", JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
         if (response != JOptionPane.YES_OPTION) return;
         try {
-            controller.delete(record.getId());
+            controller.delete(Integer.parseInt(record[ROW_ID]));
             refresh(-1);
         } catch (IllegalArgumentException | IllegalStateException | IOException ex) {
             showError(ex);
         }
     }
 
-    private void showForm(QuestionRecord existing) {
+    private void showForm(String[] existing) {
         QuestionEditorDialog editor = new QuestionEditorDialog(this, existing,
-                (question, pattern, coverage, source) -> {
-                    int selectedId;
-                    if (existing == null) {
-                        selectedId = controller.add(question, pattern, coverage, source);
-                    } else {
-                        selectedId = existing.getId();
-                        controller.update(selectedId, question, pattern, coverage, source);
-                    }
-                    refresh(selectedId);
-                });
+                controller, this::refresh);
         editor.setVisible(true);
     }
 

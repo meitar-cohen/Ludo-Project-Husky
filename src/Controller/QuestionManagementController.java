@@ -21,6 +21,7 @@ public final class QuestionManagementController {
 
     private final Path csvPath;
     private final List<QuestionRecord> records;
+    private final List<String> loadWarnings = new ArrayList<>();
 
     public QuestionManagementController() throws IOException {
         this(QuestionRepository.getProjectCsvPath());
@@ -32,11 +33,16 @@ public final class QuestionManagementController {
         }
         this.csvPath = csvPath;
         this.records = new ArrayList<>(
-                QuestionRepository.loadRecordsFromCsv(csvPath));
+                QuestionRepository.underLock(csvPath,
+                        () -> QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings)));
     }
 
     public List<QuestionRecord> getQuestions() {
         return List.copyOf(records);
+    }
+
+    public List<String> getLoadWarnings() {
+        return List.copyOf(loadWarnings);
     }
 
     // Another copy of the game (or another admin window) may have changed the file since this
@@ -94,6 +100,9 @@ public final class QuestionManagementController {
 
     /** Replaces the records in memory with the newest content of the file (call it under the lock). */
     private void reload() throws IOException {
+        if (!loadWarnings.isEmpty()) {
+            throw new IOException("Question bank is read-only. Repair the CSV and reopen management.");
+        }
         List<QuestionRecord> newest = QuestionRepository.loadRecordsFromCsv(csvPath);
         records.clear();
         records.addAll(newest);

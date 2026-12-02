@@ -19,7 +19,7 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 /**
- * אחסון פרטי אימות למנהל מחוץ לתיקיית הפרויקט.
+ * פרטי האימות המוגדרים מראש נטענים ממשאב מצורף למשחק.
  * נשמרים Salt וגיבוב PBKDF2 בלבד, ולא הסיסמה המקורית.
  */
 public final class AdminCredentials {
@@ -32,8 +32,7 @@ public final class AdminCredentials {
     private final Path file;
 
     public AdminCredentials() {
-        this(Path.of(System.getProperty("user.home"), ".ludo",
-                "admin-auth.properties"));
+        this.file = null; // חשבון היישום קורא משאב קבוע בלבד.
     }
 
     // מאפשר בדיקה מול קובץ זמני, ללא שינוי חשבון המנהל האמיתי.
@@ -45,10 +44,15 @@ public final class AdminCredentials {
     }
 
     public boolean isConfigured() {
-        return Files.isRegularFile(file);
+        return file == null
+                ? AdminCredentials.class.getResource("admin-auth.properties") != null
+                : Files.isRegularFile(file);
     }
 
     public void create(char[] password) throws IOException {
+        if (file == null) {
+            throw new IllegalStateException("Bundled admin credentials are read-only");
+        }
         if (password == null || password.length < 10 || password.length > 256) {
             throw new IllegalArgumentException(
                     "Admin password must contain 10-256 characters");
@@ -83,13 +87,17 @@ public final class AdminCredentials {
     }
 
     public boolean verify(char[] candidate) throws IOException {
-        if (candidate == null || candidate.length == 0 || candidate.length > 256
-                || !isConfigured()) {
+        if (candidate == null || candidate.length == 0 || candidate.length > 256) {
             return false;
         }
 
         Properties saved = new Properties();
-        try (InputStream input = Files.newInputStream(file)) {
+        try (InputStream input = file == null
+                ? AdminCredentials.class.getResourceAsStream("admin-auth.properties")
+                : Files.newInputStream(file)) {
+            if (input == null) {
+                throw new IOException("Administrator credentials are unavailable. Contact the administrator.");
+            }
             saved.load(input);
         }
 

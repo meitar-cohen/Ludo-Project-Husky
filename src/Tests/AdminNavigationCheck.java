@@ -6,6 +6,13 @@ import java.awt.Window;
 import java.awt.event.WindowEvent;
 
 import javax.swing.JButton;
+import javax.swing.JTextField;
+import javax.swing.JPasswordField;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import Controller.AdminAuthController;
+import Model.AdminCredentials;
+import View.QuestionManagementScreen;
 import javax.swing.SwingUtilities;
 
 import View.AdminLoginScreen;
@@ -44,7 +51,23 @@ public final class AdminNavigationCheck {
         return null;
     }
 
+    private static <T extends Component> T field(Container container, Class<T> type) {
+        for (Component child : container.getComponents()) {
+            if (child.getClass() == type) return type.cast(child);
+            if (child instanceof Container nested) {
+                T found = field(nested, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     public static void main(String[] args) throws Exception {
+        Path dir = Files.createTempDirectory("ludo-admin-nav-");
+        Path file = dir.resolve("admin-auth.properties");
+        AdminCredentials store = new AdminCredentials(file);
+        store.create("TestLoginOnly!2026".toCharArray());
+        try {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 MainMenuScreen menu = new MainMenuScreen();
@@ -81,6 +104,31 @@ public final class AdminNavigationCheck {
                 check(visibleWindow(MainMenuScreen.class) != null,
                         "Window X did not return to main menu");
                 System.out.println("PASS - closing login returns to main menu");
+                visibleWindow(MainMenuScreen.class).dispose();
+                AdminLoginScreen testLogin = new AdminLoginScreen(new AdminAuthController(store));
+                testLogin.setVisible(true);
+                JTextField username = field(testLogin.getContentPane(), JTextField.class);
+                JPasswordField password = field(testLogin.getContentPane(), JPasswordField.class);
+                JButton signIn = findButton(testLogin.getContentPane(), "Login to Dashboard");
+                check(username != null && password != null && signIn != null,
+                        "Login fields missing");
+                check(findButton(testLogin.getContentPane(), "Create password & Continue") == null,
+                        "Setup button is still available");
+                username.setText("player");
+                password.setText("TestLoginOnly!2026");
+                signIn.doClick();
+                check(testLogin.isVisible() && visibleWindow(QuestionManagementScreen.class) == null,
+                        "Wrong username opened management");
+                username.setText("admin");
+                password.setText("wrong");
+                signIn.doClick();
+                check(testLogin.isVisible() && visibleWindow(QuestionManagementScreen.class) == null,
+                        "Wrong password opened management");
+                password.setText("TestLoginOnly!2026");
+                signIn.doClick();
+                check(!testLogin.isDisplayable() && visibleWindow(QuestionManagementScreen.class) != null,
+                        "Valid login did not open management");
+                System.out.println("PASS - invalid credentials blocked and valid login opens management");
                 System.out.println("All admin navigation checks passed.");
             } finally {
                 for (Window window : Window.getWindows()) {
@@ -88,5 +136,9 @@ public final class AdminNavigationCheck {
                 }
             }
         });
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(dir);
+        }
     }
 }

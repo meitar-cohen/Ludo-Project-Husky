@@ -257,12 +257,28 @@ public class PlayerSetupPanel extends JPanel {
                 break;
             }
         }
+        JFrame frame = (JFrame) window;
+        GameController gameController;
+        try {
+            gameController = GameController.createNewGame(names, colors, difficulty);
+        } catch (IllegalStateException exception) {
+            // SRS 3.2.9.3.5: report a missing or invalid question bank without leaving setup.
+            errorLabel.setForeground(new Color(211, 65, 90));
+            errorLabel.setText("Unable to start game. Check the question bank.");
+            JOptionPane.showMessageDialog(this, exception.getMessage(),
+                    "Question Bank Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        int skipped = gameController.getQuestionLoadWarnings().size();
+        if (skipped > 0) {
+            JOptionPane.showMessageDialog(this,
+                    "The question bank contains invalid records. Skipped: " + skipped
+                            + ". The game will use the valid questions.",
+                    "Question Bank Warning", JOptionPane.WARNING_MESSAGE);
+        }
         errorLabel.setForeground(new Color(25, 150, 112));
         errorLabel.setText("Success! Loading game...");
-        JFrame frame = (JFrame) window;
         frame.setTitle("Ludo - Game");
-        GameController gameController =
-                GameController.createNewGame(names, colors, difficulty);
         WorldTheme world = theme == null ? Themes.defaultTheme() : theme;
         boolean threeDimensional = threeD;
         if (threeDimensional) {

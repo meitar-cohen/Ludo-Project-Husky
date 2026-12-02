@@ -144,16 +144,8 @@ public final class QuestionController {
     }
 
     /** אימות נשאר אצל בקר האימות הקיים. */
-    public boolean authenticateAdmin(char[] password) throws IOException {
-        return authentication.authenticate(password);
-    }
-
-    public boolean requiresSetup() {
-        return authentication.requiresSetup();
-    }
-
-    public void setupPassword(char[] password, char[] confirmation) throws IOException {
-        authentication.setupPassword(password, confirmation);
+    public boolean authenticateAdmin(String username, char[] password) throws IOException {
+        return authentication.authenticate(username, password);
     }
 
     public List<Question> getAllQuestions() {
@@ -211,6 +203,10 @@ public final class QuestionController {
         return manager().getQuestions().size() >= 30;
     }
 
+    public List<String> getManagementLoadWarnings() {
+        return manager().getLoadWarnings();
+    }
+
     public String getLoadError() {
         return loadError;
     }
@@ -218,6 +214,35 @@ public final class QuestionController {
     /** פעולות מורחבות הדרושות לממשק: משמרות את כל עמודות ה-CSV. */
     public List<QuestionRecord> getQuestionRecords() {
         return manager().getQuestions();
+    }
+
+    // Row layout for the question management View (CSV order, zero-based answer index).
+    public static final int ROW_ID = 0, ROW_DIFFICULTY = 1, ROW_PATTERN = 2,
+            ROW_TEXT = 3, ROW_FIRST_ANSWER = 4, ROW_CORRECT = 8,
+            ROW_COVERAGE = 9, ROW_SOURCE = 10;
+
+    /** Returns detached presentation data, without exposing Model objects to the View. */
+    public List<String[]> getQuestionRows() {
+        List<String[]> rows = new ArrayList<>();
+        for (QuestionRecord record : getQuestionRecords()) {
+            Question q = record.getQuestion();
+            String[] answers = q.getOptions();
+            rows.add(new String[]{Integer.toString(record.getId()), q.getDifficulty(),
+                    record.getArchitecturalPattern(), q.getText(), answers[0], answers[1],
+                    answers[2], answers[3], Integer.toString(q.getCorrectIndex()),
+                    record.getCoverage(), record.getSource()});
+        }
+        return List.copyOf(rows);
+    }
+
+    /** Converts form input to a validated Model object and delegates persistence. */
+    public int saveQuestion(Integer id, String text, String[] options, int correct,
+                            String difficulty, String pattern, String coverage, String source)
+            throws IOException {
+        Question question = new Question(text, options, correct, difficulty);
+        if (id == null) return add(question, pattern, coverage, source);
+        update(id, question, pattern, coverage, source);
+        return id;
     }
 
     public int add(Question question, String pattern, String coverage, String source)
