@@ -28,8 +28,8 @@ public class QuestionRepositoryCheck {
     	        QuestionRepository.loadProjectQuestions();
 
         // בדיקה שכל השאלות הקיימות נטענו
-        check(questions.size() >= 11,
-                "Expected at least 11 questions");
+        check(questions.size() >= 30,
+                "Expected at least 30 questions");
 
         System.out.println("PASS - Questions loaded: "
                 + questions.size());
@@ -71,27 +71,38 @@ public class QuestionRepositoryCheck {
         System.out.println("PASS - Medium: " + medium);
         System.out.println("PASS - Hard: " + hard);
 
-        // בדיקת המרת תשובה נכונה מ-1 ל-0
-        check(questions.get(0).getCorrectIndex() == 0,
-                "Incorrect answer index conversion");
-
-        // בדיקת המרה נוספת: תשובה מספר 2 הופכת לאינדקס 1
-        check(questions.get(3).getCorrectIndex() == 1,
-                "Incorrect answer index for question 4");
-
-        System.out.println("PASS - Answer index conversion");
-
-        // בדיקה שפסיקים בתוך תשובות לא פגעו בפענוח
-        check(questions.get(1).getOptions()[0].contains(","),
-                "CSV quoted field was not parsed correctly");
-
-        System.out.println("PASS - CSV quoted fields");
+        checkAnswerIndexAndQuotedFields();
 
         checkMalformedRecords();
 
         System.out.println(
                 "All question repository checks passed.");
     }
+    // בדיקות פענוח על נתונים קבועים, ללא תלות בסדר השאלות במאגר האמיתי.
+    private static void checkAnswerIndexAndQuotedFields() throws IOException {
+        Path file = Files.createTempFile("questions-parser-", ".csv");
+        try {
+            Files.writeString(file,
+                    "Difficulty,Question,Answer 1,Answer 2,Answer 3,Answer 4,Correct answer (1-4)\n"
+                    + "Easy,First question,\"A, with comma\",B,C,D,1\n"
+                    + "Medium,Second question,A,B,C,D,2\n"
+                    + "Hard,Third question,A,B,C,D,3\n"
+                    + "Easy,Fourth question,A,B,C,D,4\n");
+            List<Question> questions = QuestionRepository.loadFromCsv(file);
+            check(questions.size() == 4, "Expected four fixture questions");
+            for (int i = 0; i < 4; i++) {
+                check(questions.get(i).getCorrectIndex() == i,
+                        "Incorrect answer index conversion: " + (i + 1));
+            }
+            check(questions.get(0).getOptions()[0].equals("A, with comma"),
+                    "CSV quoted field was not parsed correctly");
+            System.out.println("PASS - Answer index conversion (1-4)");
+            System.out.println("PASS - CSV quoted fields");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
     // בדיקת רשומות פגומות לצד רשומות תקינות, ללא שינוי במאגר האמיתי.
     private static void checkMalformedRecords() throws IOException {
         Path file = Files.createTempFile("questions-invalid-", ".csv");
