@@ -11,6 +11,9 @@ import View.GameScreen;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.io.File;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -135,27 +138,38 @@ public class GameControllerQuestionCheck {
         Path temporary = Files.createTempDirectory("ludo-question-startup-");
         Process process = null;
         try {
-            Path original = Path.of(GameControllerQuestionCheck.class
-                    .getProtectionDomain().getCodeSource().getLocation().toURI());
-            Path testClasspath;
-            if (Files.isDirectory(original)) {
-                testClasspath = Files.createDirectory(temporary.resolve("bin"));
-                try (var paths = Files.walk(original)) {
-                    for (Path file : paths.filter(Files::isRegularFile)
-                            .filter(path -> path.toString().endsWith(".class")).toList()) {
-                        Path target = testClasspath.resolve(original.relativize(file));
-                        Files.createDirectories(target.getParent());
-                        Files.copy(file, target);
+            // אחרי הפרדת תיקיות הבנייה, מחלקות המשחק והבדיקות נמצאות במיקומים שונים.
+            // מעתיקים את שתיהן לסביבה זמנית כדי שלא לגשת למאגר האמיתי.
+            var origins = new LinkedHashSet<Path>();
+            origins.add(Path.of(GameControllerQuestionCheck.class
+                    .getProtectionDomain().getCodeSource().getLocation().toURI()));
+            origins.add(Path.of(GameController.class
+                    .getProtectionDomain().getCodeSource().getLocation().toURI()));
+            Path classes = Files.createDirectory(temporary.resolve("bin"));
+            var classpath = new ArrayList<String>();
+            classpath.add(classes.toString());
+            int jarIndex = 0;
+            for (Path original : origins) {
+                if (Files.isDirectory(original)) {
+                    try (var paths = Files.walk(original)) {
+                        for (Path file : paths.filter(Files::isRegularFile)
+                                .filter(path -> path.toString().endsWith(".class")).toList()) {
+                            Path target = classes.resolve(original.relativize(file));
+                            Files.createDirectories(target.getParent());
+                            Files.copy(file, target);
+                        }
                     }
+                } else {
+                    classpath.add(Files.copy(original,
+                            temporary.resolve("test-" + jarIndex++ + ".jar")).toString());
                 }
-            } else {
-                testClasspath = Files.copy(original, temporary.resolve("test.jar"));
             }
+            String testClasspath = String.join(File.pathSeparator, classpath);
             String executable = System.getProperty("os.name").startsWith("Windows")
                     ? "java.exe" : "java";
             Path java = Path.of(System.getProperty("java.home"), "bin", executable);
             process = new ProcessBuilder(java.toString(), "-Djava.awt.headless=" + !ui,
-                    "-cp", testClasspath.toString(),
+                    "-cp", testClasspath,
                     GameControllerQuestionCheck.class.getName(),
                     ui ? "ui-startup-fixtures" : "startup-fixtures")
                     .directory(temporary.toFile()).inheritIO().start();
