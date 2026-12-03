@@ -1,5 +1,8 @@
 package Tests;
 
+import java.util.EnumSet;
+import java.util.Random;
+
 import Controller.MovementController;
 import Controller.SurpriseController;
 import Controller.SurpriseResolution;
@@ -10,6 +13,7 @@ import Model.Game;
 import Model.Piece;
 import Model.Player;
 import Model.SurprisePlan;
+import Model.SurpriseEngine;
 
 /** בדיקות אינטגרציה של שש ההפתעות ללא הפעלת משחק גרפי. */
 public final class SurpriseControllerIntegrationCheck {
@@ -141,6 +145,44 @@ public final class SurpriseControllerIntegrationCheck {
         assertThat(noTarget.getTitle().contains("NO TARGET"),
                 "No-opponent edge case not handled");
         System.out.println("PASS - no opponent on the board");
+        checkViewFacingApi();
         System.out.println("All surprise controller integration checks passed.");
+    }
+
+    // Compare the enum-based View API with the existing plan-based API for every effect.
+    private static void checkViewFacingApi() {
+        EnumSet<SurpriseEventType> covered = EnumSet.noneOf(SurpriseEventType.class);
+        Random seeds = new Random(42);
+        for (int i = 0; i < 100 && covered.size() < SurpriseEventType.values().length; i++) {
+            long seed = seeds.nextLong();
+            Setup legacy = new Setup();
+            Setup current = new Setup();
+            for (Setup setup : new Setup[]{legacy, current}) {
+                Piece opponent = setup.game.getPlayer(1).getPiece(1);
+                opponent.setOnBoard(true);
+                opponent.setSteps(10);
+            }
+            SurpriseController oldApi = new SurpriseController(legacy.game, legacy.move,
+                    legacy.turns, new SurpriseEngine(new Random(seed)));
+            SurpriseController viewApi = new SurpriseController(current.game, current.move,
+                    current.turns, new SurpriseEngine(new Random(seed)));
+            SurprisePlan plan = oldApi.drawForPiece(0, 52);
+            SurpriseEventType type = viewApi.drawTypeForPiece(0, 52);
+            assertThat(type == plan.getType(), "View API changed the drawn type");
+            SurpriseResolution expected = oldApi.apply(plan, 0, 52, 1, 5);
+            SurpriseResolution actual = viewApi.applyType(type, 0, 52, 1, 5);
+            assertThat(expected.getType() == actual.getType()
+                    && expected.getAffectedPlayer() == actual.getAffectedPlayer()
+                    && expected.getAffectedPiece() == actual.getAffectedPiece()
+                    && expected.getBeforeStep() == actual.getBeforeStep()
+                    && expected.getAfterStep() == actual.getAfterStep()
+                    && expected.getTitle().equals(actual.getTitle())
+                    && expected.getDescription().equals(actual.getDescription()),
+                    "View API changed the surprise result: " + type);
+            covered.add(type);
+        }
+        assertThat(covered.size() == SurpriseEventType.values().length,
+                "View API check must cover all surprise types");
+        System.out.println("PASS - enum-based View API preserves all six surprise effects");
     }
 }

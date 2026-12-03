@@ -9,7 +9,6 @@ import Controller.SurpriseController;
 import Controller.SurpriseResolution;
 import Controller.TurnController;
 import Enums.SurpriseEventType;
-import Model.SurprisePlan;
 
 /** מתאם תצוגה להפעלת הפתעות; אינו קובע חוקי משחק בעצמו. */
 final class SurpriseFlow {
@@ -50,11 +49,11 @@ final class SurpriseFlow {
 
     void run() {
         SurpriseController controller = game.getSurpriseController();
-        SurprisePlan plan = controller.drawForPiece(pieceIndex,
+        SurpriseEventType type = controller.drawTypeForPiece(pieceIndex,
                 board.getActiveRouteSize(pieceIndex));
         int opponent = -1;
         int die = 0;
-        if (plan.getType() == SurpriseEventType.MOVE_OPPONENT_BACK) {
+        if (type == SurpriseEventType.MOVE_OPPONENT_BACK) {
             List<Integer> players = controller.eligibleOpponents();
             if (!players.isEmpty()) {
                 String[] names = game.getPlayerNames();
@@ -68,14 +67,14 @@ final class SurpriseFlow {
                 die = turns.rollStepDie();
             }
         }
-        SurpriseResolution outcome = controller.apply(plan, pieceIndex,
+        SurpriseResolution outcome = controller.applyType(type, pieceIndex,
                 board.getActiveRouteSize(pieceIndex), opponent, die);
 
         SurpriseDialog dialog = new SurpriseDialog(owner,
-                outcome.getTitle(), heading(plan.getType()), outcome.getDescription());
+                outcome.getTitle(), heading(type), outcome.getDescription());
         dialog.setVisible(true);
         status.accept(outcome.getDescription());
-        switch (plan.getType()) {
+        switch (type) {
             case GO_TO_FINISH:
                 board.clearHighlight();
                 if (game.getMovementController().isCurrentPlayerFinished()) passTurn.run();

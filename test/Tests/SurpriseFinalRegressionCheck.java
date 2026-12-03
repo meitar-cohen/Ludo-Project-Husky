@@ -26,11 +26,13 @@ public final class SurpriseFinalRegressionCheck {
             System.out.println("=== SURPRISE SYSTEM REGRESSION ===");
             SurpriseStage3RegressionCheck.main(new String[0]);
             SurpriseBoundaryCasesCheck.main(new String[0]);
+            SurpriseBlockCheck.main(new String[0]);
+            SurpriseDoubleBlockIntegrationCheck.main(new String[0]);
             SurpriseTurnSequenceCheck.main(new String[0]);
             SurpriseBoardSyncCheck.main(new String[0]);
             SurprisePresentationSmokeCheck.main(new String[0]);
+            SpecialSquareActivationCheck.main(new String[0]);
 
-            System.out.println("=== QUESTION SYSTEM REGRESSION ===");
             QuestionSystemRegressionCheck.main(new String[0]);
             System.out.println("PASS - surprise and question checks completed");
         } finally {

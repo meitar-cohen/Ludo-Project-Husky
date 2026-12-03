@@ -1,5 +1,5 @@
 /bin/
+/bin-test/
 .project
-.classpath
 .settings/
 /resources/temp/
