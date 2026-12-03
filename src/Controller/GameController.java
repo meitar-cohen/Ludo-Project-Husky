@@ -49,6 +49,9 @@ public class GameController {
     private TurnController turnController;
     // Command pattern: every move of a piece goes through the invoker, which logs it
     private final CommandInvoker commands = new CommandInvoker();
+    // true while the last move may be taken back: it was a plain move (no capture, question,
+    // surprise or arrow) and the next roll has not started yet
+    private boolean lastMoveUndoable;
     // Observer pattern: the views that want to hear about a capture (subject side)
     private final List<CaptureListener> captureListeners = new CopyOnWriteArrayList<>();
     // Observer pattern: forwards model changes to View observers without exposing Model to View
@@ -125,6 +128,8 @@ public class GameController {
         this.game = game;
         this.pieces = pieces;
         commands.clear();
+        commands.setClock(this::getElapsedTime);    // the log shows the time on the game clock
+        lastMoveUndoable = false;
         captureListeners.clear();
         for (PropertyChangeListener listener : stateObservers.getPropertyChangeListeners()) {
             stateObservers.removePropertyChangeListener(listener);
@@ -221,24 +226,62 @@ public class GameController {
         return commands.getLog();
     }
 
+    /** Runs a game action through the invoker; a new action ends the chance to undo the one before. */
+    private boolean runCommand(GameCommand command) {
+        lastMoveUndoable = false;
+        return commands.execute(command);
+    }
+
+    /** The screen reports that the move just finished was a plain one, so it may be taken back. */
+    public void markLastMoveUndoable() {
+        lastMoveUndoable = true;
+    }
+
+    /** The chance to undo ends (a new roll starts, or something other than a plain move happened). */
+    public void forgetUndo() {
+        lastMoveUndoable = false;
+    }
+
+    /** True when the last move can be taken back: the next roll has not started yet. */
+    public boolean canUndoLastMove() {
+        return lastMoveUndoable && game.getStage() == Stage.ROLL && commands.canUndo();
+    }
+
+    /**
+     * Takes back the last move (the Command pattern's undo): the pieces, the turn and the roll
+     * are as they were when the player had rolled and not yet chosen a piece.
+     */
+    public boolean undoLastMove() {
+        if (!canUndoLastMove()) {
+            return false;
+        }
+        lastMoveUndoable = false;
+        return commands.undoLast();
+    }
+
+    /** The same lines with the game-clock time of each action (HH:mm:ss), oldest first. */
+    public List<String> getTimedActionLog() {
+        return commands.getTimedLog();
+    }
+
     /** Takes the given piece of the current player out of the castle (as a command). */
     public boolean takeOutPiece(int slot) {
-        return commands.execute(new TakeOutPieceCommand(game, pieces, slot));
+        return runCommand(new TakeOutPieceCommand(game, pieces, slot));
     }
 
     /** Moves a piece of the current player along its path (as a command). */
     public boolean movePiece(int pieceIndex, int targetStep, int routeSize) {
-        return commands.execute(new MovePieceCommand(game, pieces, pieceIndex, targetStep, routeSize));
+        return runCommand(new MovePieceCommand(game, pieces, pieceIndex, targetStep, routeSize));
     }
 
     /** Finishes a piece that reaches the goal (as a command). */
     public boolean finishPiece(int pieceIndex, int routeSize) {
-        return commands.execute(new FinishPieceCommand(game, pieces, pieceIndex, routeSize));
+        return runCommand(new FinishPieceCommand(game, pieces, pieceIndex, routeSize));
     }
 
     /** Moves a piece into the private home path (as a command). */
     public boolean enterHomePath(int pieceIndex, int sharedRouteSize) {
-        return commands.execute(new EnterHomePathCommand(game, pieces, pieceIndex, sharedRouteSize));
+        return runCommand(new EnterHomePathCommand(game, pieces, pieceIndex, sharedRouteSize));
     }
 
     public int getBoardRings() {
@@ -538,7 +581,7 @@ public class GameController {
                 }
             }
             // two pieces of one player on a square are a block, not a single piece
-            if (count == 1 && commands.execute(new CaptureCommand(game, pieces, player, found))) {
+            if (count == 1 && runCommand(new CaptureCommand(game, pieces, player, found))) {
                 notifyCapture(new CaptureEvent(movingPlayer, movingPiece, player, found, position));
                 return new int[]{player, found};
             }

@@ -94,6 +94,7 @@ public final class TestRunner {
         "ThemeCatalogCheck",
         "TurnFlowAcceptanceCheck",
         "TurnSquareEventCheck",
+        "UndoMoveCheck",
         "WorldIntroCheck",
         "GameControllerQuestionCheck ui"
     };

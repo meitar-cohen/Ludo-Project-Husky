@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Command design pattern - the Invoker. It runs the commands and keeps the ones that really
@@ -13,6 +14,8 @@ import java.util.List;
 public final class CommandInvoker {
     private final Deque<GameCommand> done = new ArrayDeque<>();
     private final List<String> log = new ArrayList<>();
+    private final List<String> times = new ArrayList<>();      // game clock at each line of the log
+    private Supplier<String> clock = () -> "00:00:00";         // the game clock, set by the controller
 
     /** Runs the command; a command that is refused is not kept. */
     public boolean execute(GameCommand command) {
@@ -23,7 +26,7 @@ public final class CommandInvoker {
             return false;
         }
         done.push(command);
-        log.add(command.getDescription());
+        record(command.getDescription());
         return true;
     }
 
@@ -39,7 +42,7 @@ public final class CommandInvoker {
         GameCommand last = done.pop();
         boolean undone = last.undo();
         if (undone) {
-            log.add("Undo: " + last.getDescription());
+            record("Undo: " + last.getDescription());
         }
         return undone;
     }
@@ -54,8 +57,28 @@ public final class CommandInvoker {
         return new ArrayList<>(log);
     }
 
+    /** The clock that gives the time written next to every action of the log. */
+    public void setClock(Supplier<String> clock) {
+        this.clock = clock;
+    }
+
+    /** The lines of the log with the game-clock time of each one ("HH:mm:ss  text"), oldest first. */
+    public List<String> getTimedLog() {
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < log.size(); i++) {
+            lines.add(times.get(i) + "  " + log.get(i));
+        }
+        return lines;
+    }
+
+    private void record(String line) {
+        log.add(line);
+        times.add(clock.get());
+    }
+
     public void clear() {
         done.clear();
         log.clear();
+        times.clear();
     }
 }
