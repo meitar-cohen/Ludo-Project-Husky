@@ -18,7 +18,9 @@ abstract class AbstractGameCommand implements GameCommand {
 
     private boolean executed;
 
-    // snapshot of the game before the action: every piece, castle counters and turn markers
+    // snapshot of the game before the action: every piece, castle counters and turn markers,
+    // and the state of the roll (steps of the roll, last die, sixes in a row, penalties), so an
+    // undo brings the player back to the moment before the piece was chosen
     private PieceState[] states;
     private int[] steps;
     private boolean[] inner, middle;
@@ -26,6 +28,8 @@ abstract class AbstractGameCommand implements GameCommand {
     private boolean[] finishedPlayers;
     private Stage stage;
     private int currentPlayer, selectedPiece;
+    private int pendingSteps, lastStepDie, consecutiveSixes;
+    private boolean[] skipPending;
 
     AbstractGameCommand(Game game, MovementController movement) {
         if (game == null || movement == null) {
@@ -71,8 +75,10 @@ abstract class AbstractGameCommand implements GameCommand {
         middle = new boolean[count];
         castle = new int[players];
         finishedPlayers = new boolean[players];
+        skipPending = new boolean[players];
         for (int p = 0; p < players; p++) {
             castle[p] = game.getPiecesInCastle(p);
+            skipPending[p] = game.isSkipNextTurnPending(p);
             finishedPlayers[p] = game.isPlayerFinished(p);
             for (int i = 0; i < Game.PIECES_PER_PLAYER; i++) {
                 Piece piece = game.getPlayer(p).getPiece(i);
@@ -86,11 +92,17 @@ abstract class AbstractGameCommand implements GameCommand {
         stage = game.getStage();
         currentPlayer = game.getCurrentPlayer();
         selectedPiece = game.getSelectedPieceIndex();
+        pendingSteps = game.getPendingSteps();
+        lastStepDie = game.getLastStepDie();
+        consecutiveSixes = game.getConsecutiveSixes();
     }
 
     private void restoreSnapshot() {
         for (int p = 0; p < castle.length; p++) {
             game.setPiecesInCastle(p, castle[p]);
+            if (skipPending[p] && !game.isSkipNextTurnPending(p)) {
+                game.markSkipNextTurn(p);       // a penalty that the move used up comes back
+            }
             if (game.isPlayerFinished(p) && !finishedPlayers[p]) {
                 game.setPlayerFinished(p, false);
             }
@@ -111,6 +123,9 @@ abstract class AbstractGameCommand implements GameCommand {
         game.setCurrentPlayer(currentPlayer);
         game.selectPiece(selectedPiece);
         game.setStage(stage);
+        game.setPendingSteps(pendingSteps);
+        game.setLastStepDie(lastStepDie);
+        game.setConsecutiveSixes(consecutiveSixes);
         game.notifyObservers("undo");   // the views must redraw after an undo (Observer of the Model)
     }
 }

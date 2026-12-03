@@ -21,6 +21,7 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
     private final JTextArea statusArea;
     private final JButton rollButton;
     private final JButton endGameButton;
+    private final JButton undoButton;
     private final JPanel playersPanel;
     private final DicePanel dice;
     private int lastCurrentPlayer = -1;
@@ -32,7 +33,8 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
             int boostDieFaces,
             Runnable onRoll,
             Runnable onEndGame,
-            Runnable onLeaveGame) {
+            Runnable onLeaveGame,
+            Runnable onUndo) {
         this.turns = turns;
         this.playerNames = turns.getPlayerNames();
         this.playerColors = turns.getPlayerColors();
@@ -104,6 +106,24 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
         stack.add(GameScreen.leftAligned(rollButton));
         stack.add(Box.createVerticalStrut(7));
 
+        // Command pattern in the game: the last plain move can be taken back, and the log of the
+        // actions (every action went through the invoker) can be read
+        JPanel undoRow = new JPanel(new GridLayout(1, 2, 9, 0));
+        undoRow.setOpaque(false);
+        undoRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        undoRow.setPreferredSize(new Dimension(285, 36));
+        undoButton = createButton("Undo move", new Color(240, 140, 60));
+        undoButton.setToolTipText("Take back the last move, before the next roll");
+        undoButton.setEnabled(false);
+        undoButton.addActionListener(e -> onUndo.run());
+        JButton logButton = createButton("Game log", new Color(84, 83, 168));
+        logButton.setToolTipText("The list of the actions of this game");
+        logButton.addActionListener(e -> showActionLog());
+        undoRow.add(undoButton);
+        undoRow.add(logButton);
+        stack.add(GameScreen.leftAligned(undoRow));
+        stack.add(Box.createVerticalStrut(7));
+
         endGameButton = createButton("End Game", new Color(35, 172, 130));
         endGameButton.setEnabled(false);
         endGameButton.addActionListener(e -> onEndGame.run());
@@ -149,6 +169,25 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
             setRollButton(true, "Roll Dice");
         }
         lastStage = stage;
+        refreshUndo();
+    }
+
+    /** The "Undo move" button is on only while the last move can be taken back. */
+    void refreshUndo() {
+        undoButton.setEnabled(turns.canUndoLastMove());
+    }
+
+    private void showActionLog() {
+        java.util.List<String> log = turns.getTimedActionLog();
+        JTextArea area = new JTextArea(log.isEmpty() ? "No actions yet." : String.join(System.lineSeparator(), log));
+        area.setEditable(false);
+        area.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        area.setCaretPosition(area.getDocument().getLength());
+        JScrollPane pane = new JScrollPane(area);
+        pane.setPreferredSize(new Dimension(460, 260));
+        // the window of the game is the parent, so the dialog opens in the middle of the game
+        JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this), pane, "Game log",
+                JOptionPane.PLAIN_MESSAGE);
     }
 
     void setBoostMode(boolean ultra, int ordinaryFaces) {
