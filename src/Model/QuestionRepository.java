@@ -163,27 +163,11 @@ public final class QuestionRepository {
     /** מדלגת על רשומות פגומות ומחזירה את פרטי השגיאות למי שקורא למתודה. */
     public static List<Question> loadFromCsv(Path file, List<String> warnings)
             throws IOException {
-        List<List<String>> rows = readRows(file);
-        List<String> header = rows.get(0);
-        requireColumns(header, "Difficulty", "Question", "Answer 1",
-                "Answer 2", "Answer 3", "Answer 4",
-                "Correct answer (1-4)");
+        // שני מסלולי הטעינה משתמשים באותה ולידציה של הרשומה המלאה.
+        // המשחק מקבל רק את ישות השאלה, ללא שדות הניהול.
         List<Question> questions = new ArrayList<>();
-        for (int i = 1; i < rows.size(); i++) {
-            List<String> row = rows.get(i);
-            try {
-                checkRowSize(row, header, i + 1);
-                Question question = toQuestion(row, header, i + 1);
-                String level = question.getDifficulty();
-                if (!"easy".equalsIgnoreCase(level)
-                        && !"medium".equalsIgnoreCase(level)
-                        && !"hard".equalsIgnoreCase(level)) {
-                    throw new IOException("Invalid difficulty: " + level);
-                }
-                questions.add(question);
-            } catch (IOException ex) {
-                warnings.add("CSV record " + (i + 1) + ": " + ex.getMessage());
-            }
+        for (QuestionRecord record : loadRecordsFromCsv(file, warnings)) {
+            questions.add(record.getQuestion());
         }
         return questions;
     }
