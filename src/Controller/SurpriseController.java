@@ -54,6 +54,18 @@ public final class SurpriseController {
         return engine.draw(context(pieceIndex, routeSize));
     }
 
+    /** מחזירה לתצוגה רק את סוג ההפתעה, ללא חשיפת אובייקט מה-Model. */
+    public SurpriseEventType drawTypeForPiece(int pieceIndex, int routeSize) {
+        return drawForPiece(pieceIndex, routeSize).getType();
+    }
+
+    /** מפעילה את הסוג שכבר הוגרל, ללא הגרלה נוספת. */
+    public SurpriseResolution applyType(SurpriseEventType type, int pieceIndex,
+            int routeSize, int opponentIndex, int normalDie) {
+        return apply(resolveForPiece(type, pieceIndex, routeSize), pieceIndex,
+                routeSize, opponentIndex, normalDie);
+    }
+
     // נקודת כניסה דטרמיניסטית לצורכי בדיקות.
     public SurprisePlan resolveForPiece(SurpriseEventType type, int pieceIndex, int routeSize) {
         return engine.resolve(type, context(pieceIndex, routeSize));
