@@ -8,7 +8,7 @@ import javax.swing.JTextField;
 import javax.swing.JPasswordField;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import Controller.AdminAuthController;
+import Controller.QuestionController;
 import Model.AdminCredentials;
 import View.QuestionManagementScreen;
 import javax.swing.SwingUtilities;
@@ -103,7 +103,7 @@ public final class AdminNavigationCheck {
                         "Window X did not return to main menu");
                 System.out.println("PASS - closing login returns to main menu");
                 visibleWindow(MainMenuScreen.class).dispose();
-                AdminLoginScreen testLogin = new AdminLoginScreen(new AdminAuthController(store));
+                AdminLoginScreen testLogin = new AdminLoginScreen(new QuestionController(store));
                 testLogin.setVisible(true);
                 JTextField username = field(testLogin.getContentPane(), JTextField.class);
                 JPasswordField password = field(testLogin.getContentPane(), JPasswordField.class);

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import Model.AdminCredentials;
 import Model.Question;
 import Model.QuestionBank;
 import Model.QuestionEvent;
@@ -20,7 +21,7 @@ import Model.QuestionRepository;
  */
 public final class QuestionController {
 
-    private final AdminAuthController authentication;
+    private final AdminCredentials authentication;
     private final Path csvPath;
     private final QuestionBank gameBank;
     private QuestionManagementController management;
@@ -28,16 +29,16 @@ public final class QuestionController {
 
     /** לשימוש הממשק: המאגר נטען רק בעת צורך, כך שכניסת מנהל אינה תלויה ב-CSV. */
     public QuestionController() {
-        this(QuestionRepository.getProjectCsvPath(), new AdminAuthController());
+        this(QuestionRepository.getProjectCsvPath(), new AdminCredentials());
     }
 
     /** מאפשר שימוש במאגר סיסמאות זמני בבדיקות. */
-    public QuestionController(AdminAuthController authentication) {
+    public QuestionController(AdminCredentials authentication) {
         this(QuestionRepository.getProjectCsvPath(), authentication);
     }
 
     /** מאפשר בדיקות CRUD על עותק CSV זמני. */
-    public QuestionController(Path csvPath, AdminAuthController authentication) {
+    public QuestionController(Path csvPath, AdminCredentials authentication) {
         if (csvPath == null || authentication == null) {
             throw new IllegalArgumentException("CSV path and authentication are required");
         }
@@ -48,11 +49,11 @@ public final class QuestionController {
 
     /** שימוש במחלקת הניהול הקיימת; חשוב לצורך בדיקות התצוגה הישנות. */
     public QuestionController(QuestionManagementController management) {
-        this(management, new AdminAuthController());
+        this(management, new AdminCredentials());
     }
 
     public QuestionController(QuestionManagementController management,
-                              AdminAuthController authentication) {
+                              AdminCredentials authentication) {
         if (management == null || authentication == null) {
             throw new IllegalArgumentException("Controllers are required");
         }
@@ -68,7 +69,7 @@ public final class QuestionController {
             throw new IllegalArgumentException("Question bank is required");
         }
         this.csvPath = QuestionRepository.getProjectCsvPath();
-        this.authentication = new AdminAuthController();
+        this.authentication = new AdminCredentials();
         this.gameBank = gameBank;
     }
 
@@ -143,9 +144,9 @@ public final class QuestionController {
         };
     }
 
-    /** אימות נשאר אצל בקר האימות הקיים. */
+    /** האימות עצמו נמצא בבקר ניהול השאלות. */
     public boolean authenticateAdmin(String username, char[] password) throws IOException {
-        return authentication.authenticate(username, password);
+        return QuestionManagementController.authenticateAdmin(authentication, username, password);
     }
 
     public List<Question> getAllQuestions() {
