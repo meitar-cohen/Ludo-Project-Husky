@@ -11,7 +11,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import Enums.PieceState;
 import Enums.Stage;
@@ -37,6 +36,8 @@ import Model.QuestionRepository;
  */
 public class GameController {
     public static final int PIECES_PER_PLAYER = Game.PIECES_PER_PLAYER;
+    // name of the observer event fired when a piece is captured; its new value is an int[]
+    public static final String CAPTURE_EVENT = "capture";
     // board corner of each colour; the same order is used by the board view
     private static final String[] CORNER_COLOR_NAMES = {"Green", "Yellow", "Blue", "Red"};
     // on the outer and middle rings the colour's arrow is 7 squares before its corner
@@ -52,9 +53,7 @@ public class GameController {
     // true while the last move may be taken back: it was a plain move (no capture, question,
     // surprise or arrow) and the next roll has not started yet
     private boolean lastMoveUndoable;
-    // Observer pattern: the views that want to hear about a capture (subject side)
-    private final List<CaptureListener> captureListeners = new CopyOnWriteArrayList<>();
-    // Observer pattern: forwards model changes to View observers without exposing Model to View
+    // Observer pattern: forwards model changes (and captures) to View observers without exposing Model to View
     private final PropertyChangeSupport stateObservers = new PropertyChangeSupport(this);
     // מאגר השאלות שנטען מקובץ ה-CSV
     private QuestionBank questionBank;
@@ -130,7 +129,6 @@ public class GameController {
         commands.clear();
         commands.setClock(this::getElapsedTime);    // the log shows the time on the game clock
         lastMoveUndoable = false;
-        captureListeners.clear();
         for (PropertyChangeListener listener : stateObservers.getPropertyChangeListeners()) {
             stateObservers.removePropertyChangeListener(listener);
         }
@@ -582,30 +580,13 @@ public class GameController {
             }
             // two pieces of one player on a square are a block, not a single piece
             if (count == 1 && runCommand(new CaptureCommand(game, pieces, player, found))) {
-                notifyCapture(new CaptureEvent(movingPlayer, movingPiece, player, found, position));
+                // "capture" event: {attacker player, attacker piece, victim player, victim piece, square x, square y}
+                stateObservers.firePropertyChange(CAPTURE_EVENT, null,
+                        new int[]{movingPlayer, movingPiece, player, found, position.x, position.y});
                 return new int[]{player, found};
             }
         }
         return null;
-    }
-
-    // ------------------------------------------------------------------ Observer (subject)
-
-    /** Registers a view that wants to be told about every capture. */
-    public void addCaptureListener(CaptureListener listener) {
-        if (listener != null && !captureListeners.contains(listener)) {
-            captureListeners.add(listener);
-        }
-    }
-
-    public void removeCaptureListener(CaptureListener listener) {
-        captureListeners.remove(listener);
-    }
-
-    private void notifyCapture(CaptureEvent event) {
-        for (CaptureListener listener : captureListeners) {
-            listener.onCapture(event);
-        }
     }
 
     // ------------------------------------------------------------------ Observer (Model <-> View bridge)

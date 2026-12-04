@@ -12,8 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
-import Controller.CaptureEvent;
-import Controller.CaptureListener;
 import Controller.GameController;
 import Enums.PieceState;
 import Enums.SquareType;
@@ -22,7 +20,7 @@ import Enums.SquareType;
  * Board component for the game screen.
  * Draws the board, special squares, castles, and pieces.
  */
-public class BoardPanel extends JPanel implements CaptureListener, PropertyChangeListener {
+public class BoardPanel extends JPanel implements PropertyChangeListener {
 
     public static final String[] CORNER_COLOR_NAMES = {"Green", "Yellow", "Blue", "Red"};
 
@@ -82,7 +80,7 @@ public class BoardPanel extends JPanel implements CaptureListener, PropertyChang
     private final PiecePanel piecePanel = new PiecePanel();
     private final BoardDrawingPanel drawingPanel = new BoardDrawingPanel();
 
-    // the kick animation of a capture (the board is an observer of the controller, see onCapture)
+    // the kick animation of a capture (the board is an observer of the controller, see startKick)
     private KickEvent kick;
     private Timer kickTimer;
     private Runnable kickFinished;
@@ -108,7 +106,6 @@ public class BoardPanel extends JPanel implements CaptureListener, PropertyChang
                 new Color[]{Q_EASY, Q_MEDIUM, Q_HARD}, SURPRISE);
         setBackground(new Color(244, 247, 255));
         setPreferredSize(new Dimension(700, 700));
-        turns.addCaptureListener(this);
         turns.addObserver(this);
         syncFromModel();
         addMouseListener(new MouseAdapter() {
@@ -402,7 +399,7 @@ public class BoardPanel extends JPanel implements CaptureListener, PropertyChang
             return null;
         }
         // Observer (syncFromModel) has already updated board state from the model.
-        // onCapture (called by the controller above) has started the kick
+        // startKick (triggered by the controller's capture event above) has started the kick
         if (kick != null) {
             kickFinished = onFinished;
         } else if (onFinished != null) {
@@ -418,13 +415,12 @@ public class BoardPanel extends JPanel implements CaptureListener, PropertyChang
     // ------------------------------------------------------------------
 
     /** Observer: the controller reports a capture, the board starts the kick animation. */
-    @Override
-    public void onCapture(CaptureEvent event) {
+    private void startKick(int[] capture) {
         endKick();
-        int attacker = cornerOf(turns.getPlayerColors()[event.getAttackerPlayer()]);
-        int victim = cornerOf(turns.getPlayerColors()[event.getVictimPlayer()]);
-        kick = new KickEvent(attacker, event.getAttackerPiece(), victim, event.getVictimPiece(),
-                event.getSquare(), kickClock.getAsLong());
+        int attacker = cornerOf(turns.getPlayerColors()[capture[0]]);
+        int victim = cornerOf(turns.getPlayerColors()[capture[2]]);
+        kick = new KickEvent(attacker, capture[1], victim, capture[3],
+                new Point(capture[4], capture[5]), kickClock.getAsLong());
         kickTimer = new Timer(16, e -> {
             repaint();
             if (kick != null && kickSeconds() >= KickEvent.TOTAL) {
@@ -915,7 +911,10 @@ public class BoardPanel extends JPanel implements CaptureListener, PropertyChang
 
     @Override
     public void propertyChange(PropertyChangeEvent evt) {
-        if (SwingUtilities.isEventDispatchThread()) {
+        if (GameController.CAPTURE_EVENT.equals(evt.getPropertyName())) {
+            // runs at once (the capture happens on the UI thread) so resolveCapture sees the kick
+            startKick((int[]) evt.getNewValue());
+        } else if (SwingUtilities.isEventDispatchThread()) {
             syncFromModel();
         } else {
             SwingUtilities.invokeLater(this::syncFromModel);
@@ -923,7 +922,6 @@ public class BoardPanel extends JPanel implements CaptureListener, PropertyChang
     }
 
     public void removeObservers() {
-        turns.removeCaptureListener(this);
         turns.removeObserver(this);
     }
 

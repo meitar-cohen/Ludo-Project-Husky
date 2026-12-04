@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import Controller.CaptureListener;
 import Controller.GameCommand;
 import Controller.GameController;
 import Controller.TurnController;
@@ -88,7 +87,6 @@ public final class GameControllerSingletonCheck {
         check(first.getActionLog().size() == 1, "the old game has a log");
         AtomicInteger heard = new AtomicInteger();
         first.addObserver(event -> heard.incrementAndGet());
-        first.addCaptureListener((CaptureListener) event -> heard.incrementAndGet());
         first.notifyObservers("check");
         check(heard.get() == 1, "the observer works in the old game");
 
@@ -100,9 +98,7 @@ public final class GameControllerSingletonCheck {
         check(first.getActionLog().isEmpty(), "the log is empty");
         check(first.getTurnController() != oldTurns && first.getCurrentPlayerIndex() == 0, "new turn controller, first player");
         first.notifyObservers("check");
-        Field listeners = GameController.class.getDeclaredField("captureListeners");
-        listeners.setAccessible(true);
-        check(heard.get() == 1 && ((List<?>) listeners.get(first)).isEmpty(), "the old observers were forgotten");
+        check(heard.get() == 1, "the old observers were forgotten");
         check(first.getPlayerCount() == 2 && "Hard".equals(first.getDifficulty()), "the setup of the new game");
         System.out.println("PASS - a new game starts clean in the same controller");
 
