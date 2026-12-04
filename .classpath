@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <classpath>
-    <classpathentry excluding="src/|test/|bin-test/" kind="src" path=""/>
+    <classpathentry excluding="src/|tests/|bin-test/" kind="src" path=""/>
     <classpathentry kind="src" path="src"/>
-    <classpathentry kind="src" output="bin-test" path="test">
+    <classpathentry kind="src" output="bin-test" path="tests">
         <attributes>
             <attribute name="test" value="true"/>
         </attributes>
