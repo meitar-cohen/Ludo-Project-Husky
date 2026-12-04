@@ -25,6 +25,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
@@ -33,7 +34,7 @@ import Controller.AdminAuthController;
 import Controller.QuestionController;
 
 /**
- * כניסה למנהל: בהרצה ראשונה הגדרת סיסמה, ובהרצות הבאות אימות.
+ * כניסה למנהל באמצעות חשבון מוגדר מראש בלבד.
  * אין סיסמת דמו קבועה בקוד, וסיסמה לא נשמרת ב-GitHub.
  */
 public final class AdminLoginScreen extends JFrame {
@@ -44,9 +45,8 @@ public final class AdminLoginScreen extends JFrame {
     private static final Color RED = new Color(198, 63, 82);
 
     private final QuestionController auth;
-    private final boolean setupMode;
+    private final JTextField usernameField = new JTextField();
     private final JPasswordField passwordField = new JPasswordField();
-    private final JPasswordField confirmationField = new JPasswordField();
     private final JLabel message = new JLabel(" ");
 
     public AdminLoginScreen() {
@@ -63,7 +63,6 @@ public final class AdminLoginScreen extends JFrame {
             throw new IllegalArgumentException("Authentication controller is required");
         }
         this.auth = auth;
-        this.setupMode = auth.requiresSetup();
 
         setTitle("Ludo - Admin Access");
         MainMenuScreen.applyAppIcon(this);
@@ -96,22 +95,17 @@ public final class AdminLoginScreen extends JFrame {
         card.setBorder(new EmptyBorder(37, 34, 32, 34));
 
         JLabel badge = label("RESTRICTED ACCESS  /  ADMIN", 12, Font.BOLD, BLUE);
-        JLabel title = label(setupMode ? "Set admin access" : "Welcome back",
-                30, Font.BOLD, NAVY);
-        JLabel subtitle = label(setupMode
-                ? "Choose a password for managing questions."
-                : "Sign in to manage game questions.", 14, Font.PLAIN, MUTED);
-        JLabel account = label("ACCOUNT  /  ADMINISTRATOR", 12, Font.BOLD, MUTED);
-        JLabel passwordLabel = label(setupMode ? "CREATE PASSWORD" : "ADMIN PASSWORD",
-                12, Font.BOLD, NAVY);
+        JLabel title = label("Welcome back", 30, Font.BOLD, NAVY);
+        JLabel subtitle = label("Sign in to manage game questions.", 14, Font.PLAIN, MUTED);
+        JLabel account = label("ADMIN USERNAME", 12, Font.BOLD, NAVY);
+        JLabel passwordLabel = label("ADMIN PASSWORD", 12, Font.BOLD, NAVY);
 
-        stylePasswordField(passwordField);
-        stylePasswordField(confirmationField);
+        styleField(usernameField);
+        styleField(passwordField);
         char defaultEcho = passwordField.getEchoChar();
 
+        JPanel usernameBox = fieldPanel(usernameField);
         JPanel passwordBox = fieldPanel(passwordField);
-        JPanel confirmBox = fieldPanel(confirmationField);
-        JLabel confirmLabel = label("CONFIRM PASSWORD", 12, Font.BOLD, NAVY);
 
         JButton showPassword = new JButton("Show password");
         showPassword.setFont(new Font("Segoe UI", Font.PLAIN, 12));
@@ -124,7 +118,6 @@ public final class AdminLoginScreen extends JFrame {
         showPassword.addActionListener(event -> {
             boolean visible = passwordField.getEchoChar() == (char) 0;
             passwordField.setEchoChar(visible ? defaultEcho : (char) 0);
-            confirmationField.setEchoChar(visible ? defaultEcho : (char) 0);
             showPassword.setText(visible ? "Show password" : "Hide password");
         });
 
@@ -133,8 +126,7 @@ public final class AdminLoginScreen extends JFrame {
         message.setAlignmentX(Component.LEFT_ALIGNMENT);
         message.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
 
-        JButton enter = actionButton(setupMode
-                ? "Create password & Continue" : "Login to Dashboard", true);
+        JButton enter = actionButton("Login to Dashboard", true);
         JButton back = actionButton("Back to Main Menu", false);
         enter.addActionListener(event -> submit());
         back.addActionListener(event -> returnToMenu());
@@ -147,16 +139,12 @@ public final class AdminLoginScreen extends JFrame {
         card.add(subtitle);
         card.add(Box.createVerticalStrut(24));
         card.add(account);
-        card.add(Box.createVerticalStrut(19));
+        card.add(Box.createVerticalStrut(8));
+        card.add(usernameBox);
+        card.add(Box.createVerticalStrut(16));
         card.add(passwordLabel);
         card.add(Box.createVerticalStrut(8));
         card.add(passwordBox);
-        if (setupMode) {
-            card.add(Box.createVerticalStrut(16));
-            card.add(confirmLabel);
-            card.add(Box.createVerticalStrut(8));
-            card.add(confirmBox);
-        }
         card.add(Box.createVerticalStrut(3));
         card.add(showPassword);
         card.add(message);
@@ -165,9 +153,7 @@ public final class AdminLoginScreen extends JFrame {
         card.add(Box.createVerticalStrut(10));
         card.add(back);
         card.add(Box.createVerticalGlue());
-        JLabel hint = label(setupMode
-                ? "Use at least 10 characters. Keep your password safe."
-                : "Access is limited to the local administrator.",
+        JLabel hint = label("Access is limited to the local administrator.",
                 12, Font.PLAIN, MUTED);
         card.add(hint);
         return card;
@@ -175,16 +161,13 @@ public final class AdminLoginScreen extends JFrame {
 
     private void submit() {
         char[] password = passwordField.getPassword();
-        char[] confirmation = setupMode ? confirmationField.getPassword() : new char[0];
         try {
-            if (setupMode) {
-                auth.setupPassword(password, confirmation);
-            } else if (!auth.authenticateAdmin(password)) {
-                message.setText("Incorrect password. Please try again.");
+            if (!auth.authenticateAdmin(usernameField.getText(), password)) {
+                message.setText("Incorrect username or password. Please try again.");
                 return;
             }
 
-            // גישה למסך הניהול רק אחרי הגדרת סיסמה או אימות מוצלח.
+            // גישה למסך הניהול רק אחרי אימות מוצלח.
             QuestionManagementScreen management = new QuestionManagementScreen();
             management.setVisible(true);
             dispose();
@@ -192,9 +175,7 @@ public final class AdminLoginScreen extends JFrame {
             message.setText("<html>" + escapeHtml(exception.getMessage()) + "</html>");
         } finally {
             Arrays.fill(password, '\0');
-            Arrays.fill(confirmation, '\0');
             passwordField.setText("");
-            confirmationField.setText("");
         }
     }
 
@@ -209,7 +190,7 @@ public final class AdminLoginScreen extends JFrame {
         dispose();
     }
 
-    private static JPanel fieldPanel(JPasswordField field) {
+    private static JPanel fieldPanel(JTextField field) {
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setOpaque(false);
         wrapper.setBorder(BorderFactory.createCompoundBorder(
@@ -222,7 +203,7 @@ public final class AdminLoginScreen extends JFrame {
         return wrapper;
     }
 
-    private static void stylePasswordField(JPasswordField field) {
+    private static void styleField(JTextField field) {
         field.setFont(new Font("Segoe UI", Font.PLAIN, 17));
         field.setForeground(NAVY);
         field.setOpaque(false);

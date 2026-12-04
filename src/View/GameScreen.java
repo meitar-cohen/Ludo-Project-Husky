@@ -13,6 +13,7 @@ import Controller.GameController;
 import Controller.TurnController;
 import Enums.RollAction;
 import Enums.SquareType;
+import Enums.Stage;
 
 public class GameScreen extends JPanel implements PropertyChangeListener {
 
@@ -40,6 +41,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     private String historyNote = "";
     // the last capture message stays on the status line until the next roll
     private String captureNote = "";
+    // true when the move that just ended captured a piece (such a move cannot be taken back)
+    private boolean moveHadCapture;
     private final HistoryController history;
     private final MovementController pieces;
     private final GameController turns;
@@ -152,7 +155,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 turnController.getBoostDieFaces(),
                 this::onRoll,
                 this::showEndScreen,
-                this::backToMenu
+                this::backToMenu,
+                this::undoLastMove
         );
         GameCardPanel side = new GameCardPanel(Color.WHITE, 24);
         side.setLayout(new BorderLayout());
@@ -190,6 +194,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             passTurn();
             return;
         }
+        // the chance to take back the last move ends when the next roll starts
+        turns.forgetUndo();
+        sidebar.refreshUndo();
         // SRS 3.2.1.3.3 - the game clock starts with the first roll.
         captureNote = "";
         turns.startGameClock();
@@ -356,6 +363,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         setStatus(
                 "Piece on start! You earned another turn. Click Roll Dice.");
         sidebar.setRollButton(true, "Roll Dice");
+        turns.markLastMoveUndoable();
+        sidebar.refreshUndo();
     }
 
     private void stopBoard3D() {
@@ -386,6 +395,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 }
             } else {
                 endTurnOrExtraTurn();
+                turns.markLastMoveUndoable();
+                sidebar.refreshUndo();
             }
             return;
         }
@@ -393,6 +404,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             board.clearHighlight();
             setStatus("Piece entered the home path!");
             endTurnOrExtraTurn();
+            turns.markLastMoveUndoable();
+            sidebar.refreshUndo();
             return;
         }
         // SRS 3.2.4.3.2 - passing over or stopping on an arrow of the piece's colour
@@ -550,6 +563,10 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 + pieces.getMoveStepsForSelectedPiece()
                 + " squares.");
         endTurnOrExtraTurn();
+        if (!moveHadCapture) {
+            turns.markLastMoveUndoable();
+            sidebar.refreshUndo();
+        }
     }
 
 
@@ -631,6 +648,28 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 	            message -> captureNote = message
 	    ).run();
 	}
+
+    /**
+     * Command pattern: takes back the last (plain) move. The controller restores the pieces, the
+     * turn and the roll, and the player chooses a piece again with the same roll.
+     */
+    private void undoLastMove() {
+        if (!turns.undoLastMove()) {
+            return;
+        }
+        captureNote = "";
+        board.setActivePlayerColor(turns.getCurrentPlayerColor());
+        board.clearHighlight();
+        if (turns.getStage() == Stage.TAKE_OUT) {
+            board.highlightCastlePieces(false);
+        } else {
+            board.highlightBoardPiece(false);
+        }
+        sidebar.setRollButton(false, "Select Your Piece");
+        sidebar.refreshUndo();
+        setStatus("The last move was taken back. " + turns.getCurrentPlayerName()
+                + ", select a piece again.");
+    }
 
     private void endTurnOrExtraTurn() {
         if (turnController.hasExtraTurn()) {
@@ -750,6 +789,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     /** SRS 3.2.5.3.1 - applies a capture made by the piece that just stopped. */
     private void captureThen(int pieceIndex, Runnable next) {
         String message = board.resolveCapture(turns.getCurrentPlayerIndex(), pieceIndex, next);
+        moveHadCapture = message != null;
         if (message == null) {
             next.run();                  // nothing was captured, the game just goes on
             return;

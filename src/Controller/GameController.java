@@ -29,10 +29,11 @@ import Model.QuestionRepository;
 /**
  * Coordinates game setup, board state, questions, and game results.
  *
- * <p>Singleton design pattern: this is the central controller of the running game, so there is
- * exactly one of it at a time. The constructor is private; {@link #createNewGame} starts a game
- * and makes its controller the instance, and every part of the program that needs the controller
- * asks {@link #getInstance()}, so no two parts can work with different copies of the game.
+ * <p>Singleton design pattern: this is the central controller of the program, so there is exactly
+ * one of it for the whole life of the program. The constructor is private and nothing outside this
+ * class can create a second one; {@link #getInstance()} creates it on the first call and always
+ * returns the same object. A new game does not make a new controller: {@link #createNewGame}
+ * resets this one with a new game, so no two parts can ever work with different copies.
  */
 public class GameController {
     public static final int PIECES_PER_PLAYER = Game.PIECES_PER_PLAYER;
@@ -41,90 +42,53 @@ public class GameController {
     // on the outer and middle rings the colour's arrow is 7 squares before its corner
     private static final int ARROW_DISTANCE_FROM_CORNER = 7;
 
-    private final Game game;
-    private final MovementController pieces;
-    private final SurpriseController surpriseController;
-    private final TurnController turnController;
+    // the game of the running round; replaced by every new game, the controller itself never is
+    private Game game;
+    private MovementController pieces;
+    private SurpriseController surpriseController;
+    private TurnController turnController;
     // Command pattern: every move of a piece goes through the invoker, which logs it
     private final CommandInvoker commands = new CommandInvoker();
+    // true while the last move may be taken back: it was a plain move (no capture, question,
+    // surprise or arrow) and the next roll has not started yet
+    private boolean lastMoveUndoable;
     // Observer pattern: the views that want to hear about a capture (subject side)
     private final List<CaptureListener> captureListeners = new CopyOnWriteArrayList<>();
     // Observer pattern: forwards model changes to View observers without exposing Model to View
     private final PropertyChangeSupport stateObservers = new PropertyChangeSupport(this);
     // מאגר השאלות שנטען מקובץ ה-CSV
-    private final QuestionBank questionBank;
-    private final QuestionController questionController;
+    private QuestionBank questionBank;
+    private List<String> questionLoadWarnings = List.of();
+    private QuestionController questionController;
 
     // אירוע השאלה הנוכחי שנוצר באמצעות Factory Method
     private QuestionEvent currentQuestionEvent;
     private long startTimeMillis = -1;
     private long endTimeMillis = -1;
 
-    // Singleton: the one controller of the running game (replaced only when a new game starts)
+    // Singleton: the one controller of the program; created once and never replaced
     private static GameController instance;
 
-    /** The controller of the running game. */
+    /** The one controller of the program (created on the first call). */
     public static synchronized GameController getInstance() {
         if (instance == null) {
-            throw new IllegalStateException("No game has been started yet");
+            instance = new GameController();
         }
         return instance;
     }
 
-    /** True when a game has been started and its controller is the instance. */
-    public static synchronized boolean hasInstance() {
-        return instance != null;
+    /** True when a game has been started in this controller. */
+    public boolean hasGame() {
+        return game != null;
     }
 
-    /** Forgets the running game (for example when the player leaves it for the main menu). */
-    public static synchronized void clearInstance() {
-        instance = null;
+    // private: nothing outside this class can create a controller; no game runs until createNewGame
+    private GameController() {
     }
 
     /**
-     * Test seam: a separate controller over a model made by the test, which never becomes the
-     * instance of the program, so the tests do not disturb each other or the running game.
-     */
-    public static GameController forTesting(Game game, MovementController pieces) {
-        return new GameController(game, pieces);
-    }
-
-	private GameController(Game game, MovementController pieces) {
-	    this.game = game;
-	    this.pieces = pieces;
-        // Ensure question/surprise movement also respects Double Blocks in either direction.
-        this.pieces.setBlockResolver(this::getStepsBeforeBlock);
-	    this.turnController = new TurnController(game, pieces);
-	    // the surprise controller asks this controller about Double Blocks (SRS 3.2.5.3.4)
-	    this.surpriseController = new SurpriseController(
-	            game, pieces, this.turnController, new SurpriseEngine(), this);
-	
-	    // טעינת השאלות מתוך קובץ ה-CSV הקיים
-	    try {
-	        this.questionBank = new QuestionBank(
-	                QuestionRepository.loadProjectQuestions()
-	        );
-	    } catch (IOException exception) {
-	        throw new IllegalStateException(
-	                "Unable to load questions from CSV",
-	                exception
-	        );
-	    }
-	
-	    // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
-	    this.questionController = new QuestionController(questionBank);
-
-	    // אתחול אירוע שאלה קלה באמצעות Factory Method
-	    selectQuestion("easy");
-	
-	    initializeBoard();
-	    this.game.addObserver(this::forwardGameObserverEvent);
-	}
-
-
-    /**
-     * Starts a new game: its controller becomes the instance of the program (it replaces the one
-     * of the previous game) and is returned.
+     * Starts a new game: the one controller of the program is reset with it (the controller itself
+     * is not replaced) and returned.
      */
     public static synchronized GameController createNewGame(
             String[] names, String[] colors, String difficulty) {
@@ -132,12 +96,74 @@ public class GameController {
         if (validationError != null) {
             throw new IllegalArgumentException(validationError);
         }
-        Game game = new Game(createPlayers(names, colors), difficulty);
-        instance = new GameController(game, new MovementController(game));
-        return instance;
+        Game newGame = new Game(createPlayers(names, colors), difficulty);
+        GameController controller = getInstance();
+        controller.startGame(newGame, new MovementController(newGame));
+        return controller;
+    }
+
+    /** Sets up the given game in this controller and forgets everything of the previous game. */
+    private synchronized void startGame(Game game, MovementController pieces) {
+        // בודקים את המאגר לפני איפוס מצב המשחק הקודם ב-Singleton.
+        List<String> warnings = new ArrayList<>();
+        QuestionBank loadedBank;
+        try {
+            var questions = QuestionRepository.loadProjectQuestions(warnings);
+            if (questions.size() < 30) {
+                throw new IllegalStateException("The question bank must contain at least 30 valid questions. Found: "
+                        + questions.size() + ". Invalid records skipped: " + warnings.size());
+            }
+            loadedBank = new QuestionBank(questions);
+            for (String level : List.of("easy", "medium", "hard")) {
+                if (loadedBank.getCountForDifficulty(level) == 0) {
+                    throw new IllegalStateException("The question bank has no valid " + level + " questions.");
+                }
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException(
+                    "Unable to load the question CSV. Check that the file exists and is valid.",
+                    exception);
+        }
+
+        this.game = game;
+        this.pieces = pieces;
+        commands.clear();
+        commands.setClock(this::getElapsedTime);    // the log shows the time on the game clock
+        lastMoveUndoable = false;
+        captureListeners.clear();
+        for (PropertyChangeListener listener : stateObservers.getPropertyChangeListeners()) {
+            stateObservers.removePropertyChangeListener(listener);
+        }
+        currentQuestionEvent = null;
+        startTimeMillis = -1;
+        endTimeMillis = -1;
+        // Ensure question/surprise movement also respects Double Blocks in either direction.
+        this.pieces.setBlockResolver(this::getStepsBeforeBlock);
+        this.turnController = new TurnController(game, pieces);
+        // the surprise controller asks this controller about Double Blocks (SRS 3.2.5.3.4)
+        this.surpriseController = new SurpriseController(
+                game, pieces, this.turnController, new SurpriseEngine(), this);
+
+        // מחליפים את המאגר והאזהרות רק לאחר טעינה תקינה.
+        this.questionBank = loadedBank;
+        this.questionLoadWarnings = List.copyOf(warnings);
+
+        // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
+        this.questionController = new QuestionController(questionBank);
+
+        // אתחול אירוע שאלה קלה באמצעות Factory Method
+        selectQuestion("easy");
+
+        initializeBoard();
+        this.game.addObserver(this::forwardGameObserverEvent);
     }
 
 	
+
+    /** דיווחים על רשומות פגומות שדולגו בעת אתחול המשחק האחרון. */
+    public List<String> getQuestionLoadWarnings() {
+        return questionLoadWarnings;
+    }
 
     // הבקר המרכזי יוצר את האירוע באמצעות ה-Factory Method הקיים.
     public void selectQuestion(String difficulty) {
@@ -200,24 +226,62 @@ public class GameController {
         return commands.getLog();
     }
 
+    /** Runs a game action through the invoker; a new action ends the chance to undo the one before. */
+    private boolean runCommand(GameCommand command) {
+        lastMoveUndoable = false;
+        return commands.execute(command);
+    }
+
+    /** The screen reports that the move just finished was a plain one, so it may be taken back. */
+    public void markLastMoveUndoable() {
+        lastMoveUndoable = true;
+    }
+
+    /** The chance to undo ends (a new roll starts, or something other than a plain move happened). */
+    public void forgetUndo() {
+        lastMoveUndoable = false;
+    }
+
+    /** True when the last move can be taken back: the next roll has not started yet. */
+    public boolean canUndoLastMove() {
+        return lastMoveUndoable && game.getStage() == Stage.ROLL && commands.canUndo();
+    }
+
+    /**
+     * Takes back the last move (the Command pattern's undo): the pieces, the turn and the roll
+     * are as they were when the player had rolled and not yet chosen a piece.
+     */
+    public boolean undoLastMove() {
+        if (!canUndoLastMove()) {
+            return false;
+        }
+        lastMoveUndoable = false;
+        return commands.undoLast();
+    }
+
+    /** The same lines with the game-clock time of each action (HH:mm:ss), oldest first. */
+    public List<String> getTimedActionLog() {
+        return commands.getTimedLog();
+    }
+
     /** Takes the given piece of the current player out of the castle (as a command). */
     public boolean takeOutPiece(int slot) {
-        return commands.execute(new TakeOutPieceCommand(game, pieces, slot));
+        return runCommand(new TakeOutPieceCommand(game, pieces, slot));
     }
 
     /** Moves a piece of the current player along its path (as a command). */
     public boolean movePiece(int pieceIndex, int targetStep, int routeSize) {
-        return commands.execute(new MovePieceCommand(game, pieces, pieceIndex, targetStep, routeSize));
+        return runCommand(new MovePieceCommand(game, pieces, pieceIndex, targetStep, routeSize));
     }
 
     /** Finishes a piece that reaches the goal (as a command). */
     public boolean finishPiece(int pieceIndex, int routeSize) {
-        return commands.execute(new FinishPieceCommand(game, pieces, pieceIndex, routeSize));
+        return runCommand(new FinishPieceCommand(game, pieces, pieceIndex, routeSize));
     }
 
     /** Moves a piece into the private home path (as a command). */
     public boolean enterHomePath(int pieceIndex, int sharedRouteSize) {
-        return commands.execute(new EnterHomePathCommand(game, pieces, pieceIndex, sharedRouteSize));
+        return runCommand(new EnterHomePathCommand(game, pieces, pieceIndex, sharedRouteSize));
     }
 
     public int getBoardRings() {
@@ -517,7 +581,7 @@ public class GameController {
                 }
             }
             // two pieces of one player on a square are a block, not a single piece
-            if (count == 1 && commands.execute(new CaptureCommand(game, pieces, player, found))) {
+            if (count == 1 && runCommand(new CaptureCommand(game, pieces, player, found))) {
                 notifyCapture(new CaptureEvent(movingPlayer, movingPiece, player, found, position));
                 return new int[]{player, found};
             }

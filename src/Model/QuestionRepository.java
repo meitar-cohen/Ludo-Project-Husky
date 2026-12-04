@@ -3,19 +3,30 @@ package Model;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.PushbackReader;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 /** קריאה ושמירה של שאלות בקובץ CSV, ללא תלות ב-Swing. */
 public final class QuestionRepository {
+
+    // Several copies of the game (and several threads) may read and edit the same question file.
+    // Whoever changes or reads it does that under two locks: this one for the threads of this
+    // program, and an operating-system lock on a ".lock" file next to the CSV for the other copies.
+    private static final Object THREAD_LOCK = new Object();
+    private static final long LOCK_WAIT_MILLIS = 5_000;
+    private static int lockDepth;      // how many times the running thread holds the lock (guarded by THREAD_LOCK)
 
     private static final String[] COLUMNS = {
             "QuestionID", "Difficulty", "Architectural pattern", "Question",
@@ -47,27 +58,131 @@ public final class QuestionRepository {
     }
 
     public static List<Question> loadProjectQuestions() throws IOException {
-        return loadFromCsv(getProjectCsvPath());
+        Path file = getProjectCsvPath();
+        return withLock(file, false, () -> loadFromCsv(file));
+    }
+
+    /** טעינת שאלות המשחק תוך איסוף דיווחים על רשומות פגומות. */
+    public static List<Question> loadProjectQuestions(List<String> warnings) throws IOException {
+        Path file = getProjectCsvPath();
+        // מנגנון הנעילה הקיים נשמר ללא שינוי.
+        return withLock(file, false, () -> loadFromCsv(file, warnings));
+    }
+
+    /**
+     * Runs the action while no other thread or copy of the game reads or changes the question file
+     * (a thread that already holds the lock may ask again). If another copy keeps the file for too
+     * long, the action is not run and an IOException says so.
+     */
+    public static <T> T underLock(Path file, Callable<T> action) throws IOException {
+        return withLock(file, true, action);
+    }
+
+    private static <T> T withLock(Path file, boolean required, Callable<T> action) throws IOException {
+        synchronized (THREAD_LOCK) {
+            FileChannel channel = null;
+            FileLock lock = null;
+            boolean held = lockDepth > 0;
+            try {
+                if (!held) {
+                    try {
+                        Path lockFile = lockFileFor(file);
+                        Files.createDirectories(lockFile.getParent());
+                        channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                        lock = acquire(channel);
+                    } catch (IOException cannotLock) {
+                        if (required || channel != null) {
+                            throw cannotLock;
+                        }
+                    }
+                }
+                lockDepth++;
+                try {
+                    return action.call();
+                } finally {
+                    lockDepth--;
+                }
+            } catch (IOException | RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException(e);
+            } finally {
+                if (lock != null) {
+                    lock.release();
+                }
+                if (channel != null) {
+                    channel.close();
+                }
+            }
+        }
+    }
+
+    /**
+     * The lock file lives in the temporary folder of the computer, not next to the question file:
+     * nothing is left in the project, and it also works when the game runs from a folder that
+     * cannot be written. Every copy of the game works out the same name from the path of the file.
+     */
+    private static Path lockFileFor(Path file) {
+        String key = file.toAbsolutePath().normalize().toString();
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            key = key.toLowerCase(Locale.ROOT);
+        }
+        return Path.of(System.getProperty("java.io.tmpdir"), "ludo-locks",
+                "questions-" + (key.hashCode() & 0xffffffffL) + ".lock");
+    }
+
+    private static FileLock acquire(FileChannel channel) throws IOException {
+        long deadline = System.nanoTime() + LOCK_WAIT_MILLIS * 1_000_000L;
+        while (true) {
+            FileLock lock = channel.tryLock();
+            if (lock != null) {
+                return lock;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new IOException("The question file is being used by another copy of the game");
+            }
+            try {
+                Thread.sleep(15);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Waiting for the question file was interrupted");
+            }
+        }
     }
 
     /** השיטה המקורית נשארת זמינה לכל מחלקות המשחק והבדיקות. */
     public static List<Question> loadFromCsv(Path file) throws IOException {
-        List<List<String>> rows = readRows(file);
-        List<String> header = rows.get(0);
-        requireColumns(header, "Difficulty", "Question", "Answer 1",
-                "Answer 2", "Answer 3", "Answer 4",
-                "Correct answer (1-4)");
+        List<String> warnings = new ArrayList<>();
+        List<Question> questions = loadFromCsv(file, warnings);
+        if (!warnings.isEmpty()) {
+            throw new IOException(warnings.get(0));
+        }
+        return questions;
+    }
+
+    /** מדלגת על רשומות פגומות ומחזירה את פרטי השגיאות למי שקורא למתודה. */
+    public static List<Question> loadFromCsv(Path file, List<String> warnings)
+            throws IOException {
+        // שני מסלולי הטעינה משתמשים באותה ולידציה של הרשומה המלאה.
+        // המשחק מקבל רק את ישות השאלה, ללא שדות הניהול.
         List<Question> questions = new ArrayList<>();
-        for (int i = 1; i < rows.size(); i++) {
-            List<String> row = rows.get(i);
-            checkRowSize(row, header, i + 1);
-            questions.add(toQuestion(row, header, i + 1));
+        for (QuestionRecord record : loadRecordsFromCsv(file, warnings)) {
+            questions.add(record.getQuestion());
         }
         return questions;
     }
 
     /** קריאת כל 11 העמודות לצורך עריכה ללא איבוד שדות נוספים. */
     public static List<QuestionRecord> loadRecordsFromCsv(Path file)
+            throws IOException {
+        List<String> warnings = new ArrayList<>();
+        List<QuestionRecord> records = loadRecordsFromCsv(file, warnings);
+        if (!warnings.isEmpty()) throw new IOException(warnings.get(0));
+        return records;
+    }
+
+    /** Loads valid management rows and reports malformed rows without changing the file. */
+    public static List<QuestionRecord> loadRecordsFromCsv(Path file, List<String> warnings)
             throws IOException {
         List<List<String>> rows = readRows(file);
         List<String> header = rows.get(0);
@@ -76,19 +191,17 @@ public final class QuestionRepository {
         Set<Integer> ids = new HashSet<>();
         for (int i = 1; i < rows.size(); i++) {
             List<String> row = rows.get(i);
-            checkRowSize(row, header, i + 1);
             try {
+                checkRowSize(row, header, i + 1);
                 int id = Integer.parseInt(get(row, header, "QuestionID"));
-                if (!ids.add(id)) {
-                    throw new IllegalArgumentException("Duplicate QuestionID: " + id);
-                }
-                Question question = toQuestion(row, header, i + 1);
-                records.add(new QuestionRecord(id, question,
+                QuestionRecord record = new QuestionRecord(id, toQuestion(row, header, i + 1),
                         get(row, header, "Architectural pattern"),
                         get(row, header, "Advantages / disadvantages covered"),
-                        get(row, header, "Source")));
-            } catch (IllegalArgumentException ex) {
-                throw new IOException("Invalid CSV record " + (i + 1), ex);
+                        get(row, header, "Source"));
+                if (!ids.add(id)) throw new IllegalArgumentException("Duplicate QuestionID: " + id);
+                records.add(record);
+            } catch (IOException | IllegalArgumentException ex) {
+                warnings.add("Invalid CSV record " + (i + 1) + ": " + ex.getMessage());
             }
         }
         return records;
@@ -99,6 +212,17 @@ public final class QuestionRepository {
      * כך כישלון בכתיבה לא משאיר CSV שנכתב חלקית.
      */
     public static void saveRecordsToCsv(Path file, List<QuestionRecord> records)
+            throws IOException {
+        if (file == null) {
+            throw new IllegalArgumentException("File and non-empty question list are required");
+        }
+        underLock(file, () -> {
+            saveRecordsToCsvLocked(file, records);
+            return null;
+        });
+    }
+
+    private static void saveRecordsToCsvLocked(Path file, List<QuestionRecord> records)
             throws IOException {
         if (file == null || records == null || records.isEmpty()) {
             throw new IllegalArgumentException("File and non-empty question list are required");

@@ -9,7 +9,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Window;
 import java.io.IOException;
-import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.Objects;
 
 import javax.swing.BorderFactory;
@@ -27,12 +27,12 @@ import javax.swing.JTextField;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 
-import Model.Question;
-import Model.QuestionRecord;
+import Controller.QuestionController;
+import static Controller.QuestionController.*;
 
 /**
  * חלון עריכת שאלה עצמאי בהתאם לתרשים המחלקות.
- * השמירה בפועל מתבצעת באמצעות callback מהמסך, ולא דרך גישה ישירה ל-CSV.
+ * השמירה מתבצעת דרך הבקר בלבד; התצוגה מקבלת נתונים פשוטים.
  */
 public final class QuestionEditorDialog extends JDialog {
     private static final long serialVersionUID = 1L;
@@ -42,33 +42,13 @@ public final class QuestionEditorDialog extends JDialog {
     private static final Color RED = new Color(198, 63, 82);
     private static final Font BODY = new Font("Segoe UI", Font.PLAIN, 14);
 
-    /** ממשק התואם לבנאי המתוכנן בתרשים המחלקות. */
-    public QuestionEditorDialog(Window owner, Question existing, Consumer<Question> onSave) {
-        this(owner, existing, null, saveOnly(onSave));
-    }
-
-    private static SaveHandler saveOnly(Consumer<Question> callback) {
-        Objects.requireNonNull(callback, "Save callback required");
-        return (question, pattern, coverage, source) -> callback.accept(question);
-    }
-
-    /** הרחבה נדרשת לשמירת נתוני המטא-דאטה של ה-CSV ללא איבוד עמודות. */
-    public QuestionEditorDialog(Window owner, QuestionRecord existing, SaveHandler onSave) {
-        this(owner, existing == null ? null : existing.getQuestion(), existing, onSave);
-    }
-
-    @FunctionalInterface
-    public interface SaveHandler {
-        void save(Question question, String pattern, String coverage, String source)
-                throws IOException;
-    }
-
-    private QuestionEditorDialog(Window owner, Question question,
-                                 QuestionRecord existing, SaveHandler onSave) {
-        super(owner, existing != null ? "Edit Question #" + existing.getId()
-                : question != null ? "Edit Question" : "Add Question",
-                ModalityType.APPLICATION_MODAL);
-        if (onSave == null) throw new IllegalArgumentException("Save handler required");
+    public QuestionEditorDialog(Window owner, String[] existing,
+                                QuestionController controller, IntConsumer onSaved) {
+        super(owner, existing != null ? "Edit Question #" + existing[ROW_ID]
+                : "Add Question", ModalityType.APPLICATION_MODAL);
+        Objects.requireNonNull(controller, "Controller required");
+        Objects.requireNonNull(onSaved, "Save callback required");
+        Integer id = existing == null ? null : Integer.valueOf(existing[ROW_ID]);
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setSize(740, 745);
         setMinimumSize(new Dimension(600, 550));
@@ -108,18 +88,14 @@ public final class QuestionEditorDialog extends JDialog {
         JTextArea source = textArea(3);
         addField(fields, "SOURCE", areaScroll(source, 65));
 
-        if (question != null) {
-            Question q = question;
-            difficulty.setSelectedItem(q.getDifficulty().toLowerCase());
-            questionText.setText(q.getText());
-            String[] opts = q.getOptions();
-            for (int i = 0; i < 4; i++) answerTexts[i].setText(opts[i]);
-            correct.setSelectedIndex(q.getCorrectIndex());
-            if (existing != null) {
-                pattern.setText(existing.getArchitecturalPattern());
-                coverage.setText(existing.getCoverage());
-                source.setText(existing.getSource());
-            }
+        if (existing != null) {
+            difficulty.setSelectedItem(existing[ROW_DIFFICULTY].toLowerCase());
+            questionText.setText(existing[ROW_TEXT]);
+            for (int i = 0; i < 4; i++) answerTexts[i].setText(existing[ROW_FIRST_ANSWER + i]);
+            correct.setSelectedIndex(Integer.parseInt(existing[ROW_CORRECT]));
+            pattern.setText(existing[ROW_PATTERN]);
+            coverage.setText(existing[ROW_COVERAGE]);
+            source.setText(existing[ROW_SOURCE]);
         }
 
         JScrollPane formScroll = new JScrollPane(fields,
@@ -131,14 +107,15 @@ public final class QuestionEditorDialog extends JDialog {
         actionBar.setBackground(Color.WHITE);
         JButton cancel = button("Cancel", false, false);
         cancel.addActionListener(e -> dispose());
-        JButton save = button(question == null ? "Add & Save" : "Save Changes", true, false);
+        JButton save = button(existing == null ? "Add & Save" : "Save Changes", true, false);
         save.addActionListener(e -> {
             try {
                 String[] options = new String[4];
                 for (int i = 0; i < 4; i++) options[i] = answerTexts[i].getText();
-                Question q = new Question(questionText.getText(), options,
-                        correct.getSelectedIndex(), (String) difficulty.getSelectedItem());
-                onSave.save(q, pattern.getText(), coverage.getText(), source.getText());
+                int savedId = controller.saveQuestion(id, questionText.getText(), options,
+                        correct.getSelectedIndex(), (String) difficulty.getSelectedItem(),
+                        pattern.getText(), coverage.getText(), source.getText());
+                onSaved.accept(savedId);
                 dispose();
             } catch (IllegalArgumentException | IllegalStateException | IOException ex) {
                 showError(ex);

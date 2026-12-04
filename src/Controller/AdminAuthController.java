@@ -1,7 +1,6 @@
 package Controller;
 
 import java.io.IOException;
-import java.util.Arrays;
 
 import Model.AdminCredentials;
 
@@ -21,21 +20,8 @@ public final class AdminAuthController {
         this.store = store;
     }
 
-    public boolean requiresSetup() {
-        return !store.isConfigured();
-    }
-
-    // הגדרה ראשונית מתאפשרת רק כאשר עדיין לא קיימת סיסמה.
-    public void setupPassword(char[] password, char[] confirmation)
-            throws IOException {
-        if (password == null || confirmation == null
-                || !Arrays.equals(password, confirmation)) {
-            throw new IllegalArgumentException("Passwords do not match");
-        }
-        store.create(password);
-    }
-
-    public boolean authenticate(char[] password) throws IOException {
-        return store.verify(password);
+    // אין הרשמה או הגדרת סיסמה מתוך ממשק המשחק.
+    public boolean authenticate(String username, char[] password) throws IOException {
+        return "admin".equals(username) && store.verify(password);
     }
 }
