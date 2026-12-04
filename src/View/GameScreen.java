@@ -836,6 +836,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 "Protection square", "Star - pieces of different players can share it"));
         legend.add(legendRow(SquareType.START, BoardPanel.BLUE,
                 "Start square", "Marked #, in the colour of its player"));
+        legend.add(legendRow(SquareType.ARROW, BoardPanel.GREEN,
+                "Arrow square", "In the colour of its player - cannot be captured"));
         if (!"Easy".equals(difficulty)) {
             legend.add(legendRow(SquareType.SURPRISE, BoardPanel.SURPRISE,
                     "Surprise square", "Marked !, triggers a random event"));

@@ -3,13 +3,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 
-import Controller.AdminAuthController;
+import Controller.QuestionManagementController;
 import Model.AdminCredentials;
 
 /** בדיקות אימות על קובץ זמני, ללא שינוי חשבון המנהל האמיתי. */
 public final class AdminAuthenticationCheck {
     private static void check(boolean result, String message) {
         if (!result) throw new AssertionError(message);
+    }
+
+    private static boolean login(AdminCredentials store, String user, char[] pass) throws IOException {
+        return QuestionManagementController.authenticateAdmin(store, user, pass);
     }
 
     public static void main(String[] args) throws Exception {
@@ -19,9 +23,8 @@ public final class AdminAuthenticationCheck {
         char[] wrong = "WrongPassword123".toCharArray();
         try {
             AdminCredentials store = new AdminCredentials(credentials);
-            AdminAuthController auth = new AdminAuthController(store);
             try {
-                check(!auth.authenticate("admin", good), "Missing credentials accepted");
+                check(!login(store, "admin", good), "Missing credentials accepted");
             } catch (IOException expected) {
                 // קובץ חסר אינו מאפשר כניסה או יצירת חשבון.
             }
@@ -32,19 +35,19 @@ public final class AdminAuthenticationCheck {
             check(!Files.readString(credentials).contains("LocalAdmin!2026"),
                     "Plaintext password was stored");
             System.out.println("PASS - password stored only as salted hash");
-            check(auth.authenticate("admin", good), "Correct login rejected");
-            check(!auth.authenticate("player", good), "Wrong username accepted");
-            check(!auth.authenticate("admin", wrong), "Wrong password accepted");
-            check(!auth.authenticate("admin", new char[0]), "Empty password accepted");
+            check(login(store, "admin", good), "Correct login rejected");
+            check(!login(store, "player", good), "Wrong username accepted");
+            check(!login(store, "admin", wrong), "Wrong password accepted");
+            check(!login(store, "admin", new char[0]), "Empty password accepted");
             System.out.println("PASS - only correct username and password accepted");
 
-            AdminAuthController restarted = new AdminAuthController(new AdminCredentials(credentials));
-            check(restarted.authenticate("admin", good), "Login failed after restart");
+            AdminCredentials restarted = new AdminCredentials(credentials);
+            check(login(restarted, "admin", good), "Login failed after restart");
             try {
                 store.create(wrong);
                 throw new AssertionError("Second setup accepted");
             } catch (IllegalStateException expected) { }
-            check(restarted.authenticate("admin", good), "Original password changed");
+            check(login(restarted, "admin", good), "Original password changed");
             System.out.println("PASS - duplicate provisioning rejected and restart works");
             try {
                 new AdminCredentials().create(wrong);
@@ -54,7 +57,7 @@ public final class AdminAuthenticationCheck {
 
             Files.writeString(credentials, "version=1\niterations=invalid\n");
             try {
-                check(!auth.authenticate("admin", good), "Corrupt credentials accepted");
+                check(!login(store, "admin", good), "Corrupt credentials accepted");
             } catch (IOException expected) { }
             System.out.println("PASS - corrupt credentials rejected");
             System.out.println("All admin authentication checks passed.");

@@ -57,7 +57,7 @@ public final class CaptureAndProtectionCheck {
         System.out.println("PASS - single opponent piece is captured");
 
         for (SquareType type : new SquareType[]{
-                SquareType.STAR, SquareType.START, SquareType.SURPRISE}) {
+                SquareType.STAR, SquareType.START, SquareType.ARROW, SquareType.SURPRISE}) {
             Setup protectedSquare = sameSquare();
             Point position = protectedSquare.controller.getPieceBoardPosition(0, 0);
             protectedSquare.controller.addSpecialSquare(position, type, null, 0);
@@ -65,11 +65,11 @@ public final class CaptureAndProtectionCheck {
                     && protectedSquare.game.getPlayer(1).getPiece(0).isOnBoard(),
                     type + " square must protect the piece");
         }
-        System.out.println("PASS - star, start and surprise squares are protected");
+        System.out.println("PASS - star, start, arrow and surprise squares are protected");
 
         Setup other = sameSquare();
         other.controller.addSpecialSquare(
-                other.controller.getPieceBoardPosition(0, 0), SquareType.ARROW, null, 0);
+                other.controller.getPieceBoardPosition(0, 0), SquareType.QUESTION, null, 0);
         check(other.controller.captureOpponentAt(0, 0) != null,
                 "A square that is not protected allows capture");
 

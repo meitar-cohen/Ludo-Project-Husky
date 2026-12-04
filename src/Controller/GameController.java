@@ -551,6 +551,7 @@ public class GameController {
         SquareType type = getSpecialSquareType(position);
         return type == SquareType.STAR
                 || type == SquareType.START
+                || type == SquareType.ARROW
                 || type == SquareType.SURPRISE;
     }
 

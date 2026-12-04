@@ -30,7 +30,6 @@ import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 
-import Controller.AdminAuthController;
 import Controller.QuestionController;
 
 /**
@@ -51,11 +50,6 @@ public final class AdminLoginScreen extends JFrame {
 
     public AdminLoginScreen() {
         this(new QuestionController());
-    }
-
-    // בנאי תאימות לבדיקות קיימות: מאגר אימות זמני.
-    public AdminLoginScreen(AdminAuthController auth) {
-        this(new QuestionController(auth));
     }
 
     public AdminLoginScreen(QuestionController auth) {

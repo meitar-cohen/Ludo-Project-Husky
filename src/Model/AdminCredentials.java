@@ -29,8 +29,18 @@ public final class AdminCredentials {
     private static final int SALT_BYTES = 24;
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
 
+    private static final Path FALLBACK = Path.of("resources", "admin-auth.properties");
+
     private final Path file;
 
+    // כשהמשאב אינו ב-classpath (למשל הרצה ללא תיקיית הפרויקט), נקרא הקובץ מתיקיית resources.
+    private static InputStream openBundled() throws IOException {
+        InputStream input = AdminCredentials.class.getResourceAsStream("/resources/admin-auth.properties");
+        if (input == null && Files.isRegularFile(FALLBACK)) {
+            input = Files.newInputStream(FALLBACK);
+        }
+        return input;
+    }
     public AdminCredentials() {
         this.file = null; // חשבון היישום קורא משאב קבוע בלבד.
     }
@@ -92,9 +102,7 @@ public final class AdminCredentials {
         }
 
         Properties saved = new Properties();
-        try (InputStream input = file == null
-                ? AdminCredentials.class.getResourceAsStream("/resources/admin-auth.properties")
-                : Files.newInputStream(file)) {
+        try (InputStream input = file == null ? openBundled() : Files.newInputStream(file)) {
             if (input == null) {
                 throw new IOException("Administrator credentials are unavailable. Contact the administrator.");
             }

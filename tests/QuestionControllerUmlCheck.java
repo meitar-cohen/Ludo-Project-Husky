@@ -4,7 +4,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import Controller.AdminAuthController;
 import Controller.QuestionController;
 import Model.AdminCredentials;
 import Model.Question;
@@ -28,8 +27,7 @@ public final class QuestionControllerUmlCheck {
         try {
             Files.copy(QuestionRepository.getProjectCsvPath(), csv,
                     StandardCopyOption.REPLACE_EXISTING);
-            AdminAuthController auth = new AdminAuthController(new AdminCredentials(authFile));
-            QuestionController controller = new QuestionController(csv, auth);
+            QuestionController controller = new QuestionController(csv, new AdminCredentials(authFile));
 
             char[] pass = "UmlOnly!2026".toCharArray();
             new AdminCredentials(authFile).create(pass);

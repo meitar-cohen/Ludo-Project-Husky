@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import Model.AdminCredentials;
 import Model.Question;
 import Model.QuestionRecord;
 import Model.QuestionRepository;
@@ -35,6 +36,12 @@ public final class QuestionManagementController {
         this.records = new ArrayList<>(
                 QuestionRepository.underLock(csvPath,
                         () -> QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings)));
+    }
+
+    // אין הרשמה או הגדרת סיסמה מתוך ממשק המשחק.
+    public static boolean authenticateAdmin(AdminCredentials store, String username, char[] password)
+            throws IOException {
+        return "admin".equals(username) && store.verify(password);
     }
 
     public List<QuestionRecord> getQuestions() {
