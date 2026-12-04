@@ -1,11 +1,13 @@
 package Tests;
 
 import Enums.SurpriseEventType;
+import Model.SurpriseActionHandler;
 import Model.SurpriseContext;
 import Model.SurpriseEngine;
+import Model.SurpriseOutcome;
 import Model.SurprisePlan;
 
-/** בדיקות יחידה לכל שש אסטרטגיות ההפתעה. */
+/** בדיקות יחידה לכל שש אסטרטגיות ההפתעה (תכנון וביצוע בבידוד מהבקר). */
 public final class SurpriseStrategyCheck {
     private SurpriseStrategyCheck() {}
 
@@ -20,6 +22,61 @@ public final class SurpriseStrategyCheck {
             return;
         }
         throw new AssertionError(message);
+    }
+
+    /** Stub של SurpriseActionHandler לבדיקת ביצוע האסטרטגיות ללא תלות ב-Controller. */
+    private static final class StubActionHandler implements SurpriseActionHandler {
+        boolean finished;
+        boolean returnedToCastle;
+        int movedBackTo = -1;
+        int skippedActor = -1;
+        boolean extraTurnRequested;
+        boolean hasOpponent = true;
+        int lastOpponentDistance = -1;
+
+        @Override
+        public boolean finishActivePiece(int pieceIndex) {
+            finished = true;
+            return true;
+        }
+
+        @Override
+        public boolean returnActivePieceToCastle(int pieceIndex) {
+            returnedToCastle = true;
+            return true;
+        }
+
+        @Override
+        public int moveActivePieceBackward(int pieceIndex, int targetStep, int routeSize) {
+            movedBackTo = targetStep;
+            return targetStep;
+        }
+
+        @Override
+        public void markSkipNextTurn(int actor) {
+            skippedActor = actor;
+        }
+
+        @Override
+        public void requestSurpriseExtraTurn() {
+            extraTurnRequested = true;
+        }
+
+        @Override
+        public boolean hasEligibleOpponent() {
+            return hasOpponent;
+        }
+
+        @Override
+        public boolean isEligibleOpponent(int opponentIndex) {
+            return hasOpponent && opponentIndex == 1;
+        }
+
+        @Override
+        public OpponentMoveResult moveOpponentPieceBackward(int opponentIndex, int distance) {
+            lastOpponentDistance = distance;
+            return new OpponentMoveResult(2, 10, 10 - distance, false);
+        }
     }
 
     public static void main(String[] args) {
@@ -52,6 +109,58 @@ public final class SurpriseStrategyCheck {
         expectInvalid(() -> engine.resolve(null, context), "Null surprise type accepted");
 
         System.out.println("PASS - backward movement and invalid context");
+
+        // בדיקת ביצוע (execute) ישיר של כל 6 האסטרטגיות דרך SurpriseActionHandler.
+        StubActionHandler stub = new StubActionHandler();
+
+        SurpriseOutcome finishOut = engine.execute(
+                engine.resolve(SurpriseEventType.GO_TO_FINISH, context),
+                0, 1, 12, 52, -1, 0, stub);
+        check(stub.finished && finishOut.type() == SurpriseEventType.GO_TO_FINISH,
+                "FinishPiece strategy did not execute");
+
+        SurpriseOutcome castleOut = engine.execute(
+                engine.resolve(SurpriseEventType.BACK_TO_CASTLE, context),
+                0, 1, 12, 52, -1, 0, stub);
+        check(stub.returnedToCastle && castleOut.type() == SurpriseEventType.BACK_TO_CASTLE,
+                "ReturnToCastle strategy did not execute");
+
+        SurpriseOutcome backOut = engine.execute(
+                engine.resolve(SurpriseEventType.BACK_3_SQUARES, context),
+                0, 1, 12, 52, -1, 0, stub);
+        check(stub.movedBackTo == 9 && backOut.beforeStep() == 12 && backOut.afterStep() == 9,
+                "MoveBackThree strategy did not execute properly");
+
+        SurpriseOutcome skipOut = engine.execute(
+                engine.resolve(SurpriseEventType.LOSE_NEXT_TURN, context),
+                0, 1, 12, 52, -1, 0, stub);
+        check(stub.skippedActor == 0 && skipOut.type() == SurpriseEventType.LOSE_NEXT_TURN,
+                "SkipNextTurn strategy did not execute");
+
+        SurpriseOutcome extraOut = engine.execute(
+                engine.resolve(SurpriseEventType.EXTRA_ULTRABOOST_TURN, context),
+                0, 1, 12, 52, -1, 0, stub);
+        check(stub.extraTurnRequested && extraOut.type() == SurpriseEventType.EXTRA_ULTRABOOST_TURN,
+                "ExtraTurnUltraBoost strategy did not execute");
+
+        SurpriseOutcome oppOut = engine.execute(
+                engine.resolve(SurpriseEventType.MOVE_OPPONENT_BACK, context),
+                0, 1, 12, 52, 1, 5, stub);
+        check(stub.lastOpponentDistance == 3 && oppOut.affectedPlayer() == 1
+                && oppOut.beforeStep() == 10 && oppOut.afterStep() == 7,
+                "MoveOpponent strategy did not calculate ceil(die/2)");
+
+        stub.hasOpponent = false;
+        SurpriseOutcome noOppOut = engine.execute(
+                engine.resolve(SurpriseEventType.MOVE_OPPONENT_BACK, context),
+                0, 1, 12, 52, -1, 0, stub);
+        check("NO TARGET AVAILABLE".equals(noOppOut.title()),
+                "MoveOpponent should handle missing eligible opponents");
+
+        expectInvalid(() -> engine.execute(null, 0, 1, 12, 52, -1, 0, stub),
+                "Null surprise plan accepted");
+
+        System.out.println("PASS - direct strategy execution for all 6 strategies");
         System.out.println("All surprise strategy checks passed.");
     }
 }
