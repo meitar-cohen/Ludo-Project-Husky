@@ -45,7 +45,7 @@ public final class AdminCredentials {
 
     public boolean isConfigured() {
         return file == null
-                ? AdminCredentials.class.getResource("admin-auth.properties") != null
+                ? AdminCredentials.class.getResource("/resources/admin-auth.properties") != null
                 : Files.isRegularFile(file);
     }
 
@@ -93,7 +93,7 @@ public final class AdminCredentials {
 
         Properties saved = new Properties();
         try (InputStream input = file == null
-                ? AdminCredentials.class.getResourceAsStream("admin-auth.properties")
+                ? AdminCredentials.class.getResourceAsStream("/resources/admin-auth.properties")
                 : Files.newInputStream(file)) {
             if (input == null) {
                 throw new IOException("Administrator credentials are unavailable. Contact the administrator.");
