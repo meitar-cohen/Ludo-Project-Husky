@@ -140,6 +140,9 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
 
     @Override
     public void propertyChange(PropertyChangeEvent evt) {
+        if (GameController.CAPTURE_EVENT.equals(evt.getPropertyName())) {
+            return;
+        }
         if (SwingUtilities.isEventDispatchThread()) {
             syncFromModel();
         } else {

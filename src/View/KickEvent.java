@@ -5,7 +5,7 @@ import java.awt.Point;
 /**
  * One capture shown as a kick: the attacker pulls its boot back, kicks, and the captured piece
  * flies over the board to its own castle. The board creates it when the controller reports a
- * capture (see {@link BoardPanel#onCapture}), and both the 2D and the 3D board draw it from the
+ * capture (see {@link BoardPanel#propertyChange}), and both the 2D and the 3D board draw it from the
  * same timeline.
  */
 final class KickEvent {

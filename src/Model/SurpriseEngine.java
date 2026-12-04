@@ -8,8 +8,8 @@ import java.util.Random;
 import Enums.SurpriseEventType;
 
 /**
- * אחראי להגרלת סוג ההפתעה ולהפעלת ה-Strategy המתאימה.
- * ה-Random מוזרק מבחוץ כדי שאפשר יהיה לכתוב בדיקות דטרמיניסטיות.
+ * Context של תבנית Strategy:
+ * אחראי להגרלת סוג ההפתעה ולהפעלת האסטרטגיה המתאימה (תכנון וביצוע).
  */
 public final class SurpriseEngine {
     private final Random random;
@@ -63,7 +63,6 @@ public final class SurpriseEngine {
         throw new IllegalStateException("No surprise selected for roll " + roll);
     }
 
-    // פתרון מפורש משמש לבדיקות ולחיבור עתידי של ה-Controller.
     public SurprisePlan resolve(SurpriseEventType type, SurpriseContext context) {
         if (type == null) {
             throw new IllegalArgumentException("Surprise type is required");
@@ -71,10 +70,25 @@ public final class SurpriseEngine {
         if (context == null) {
             throw new IllegalArgumentException("Surprise context is required");
         }
+        return strategyFor(type).createPlan(context);
+    }
+
+    public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
+            int startStep, int routeSize, int opponentIndex, int normalDie,
+            SurpriseActionHandler actions) {
+        if (plan == null) {
+            throw new IllegalArgumentException("Missing surprise plan");
+        }
+        Objects.requireNonNull(actions, "Surprise action handler is required");
+        return strategyFor(plan.getType()).execute(
+                plan, actor, pieceIndex, startStep, routeSize, opponentIndex, normalDie, actions);
+    }
+
+    private SurpriseStrategy strategyFor(SurpriseEventType type) {
         SurpriseStrategy strategy = strategies.get(type);
         if (strategy == null) {
             throw new IllegalStateException("No strategy for " + type);
         }
-        return strategy.createPlan(context);
+        return strategy;
     }
 }

@@ -1,6 +1,7 @@
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.image.BufferedImage;
+import java.beans.PropertyChangeListener;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -11,8 +12,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.swing.SwingUtilities;
 
-import Controller.CaptureEvent;
-import Controller.CaptureListener;
 import Controller.GameController;
 import Controller.MovementController;
 import Enums.SquareType;
@@ -31,6 +30,15 @@ public final class CaptureKickCheck {
 
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    /** A listener that collects only the capture events of the controller. */
+    private static PropertyChangeListener captureOnly(List<int[]> into) {
+        return event -> {
+            if (GameController.CAPTURE_EVENT.equals(event.getPropertyName())) {
+                into.add((int[]) event.getNewValue());
+            }
+        };
     }
 
     private static final class Setup {
@@ -61,24 +69,21 @@ public final class CaptureKickCheck {
         // --- Observer: the controller tells its listeners about a capture
         Setup s = new Setup();
         Point square = s.meet();
-        List<CaptureEvent> heard = new ArrayList<>();
-        CaptureListener listener = heard::add;
-        s.controller.addCaptureListener(listener);
-        s.controller.addCaptureListener(listener);                  // the same listener only once
+        List<int[]> heard = new ArrayList<>();
+        PropertyChangeListener listener = captureOnly(heard);
+        s.controller.addObserver(listener);
+        s.controller.addObserver(listener);                         // the same listener only once
         check(s.controller.captureOpponentAt(0, 0) != null, "the capture happens");
         check(heard.size() == 1, "the listener is told once");
-        CaptureEvent event = heard.get(0);
-        check(event.getAttackerPlayer() == 0 && event.getAttackerPiece() == 0
-                && event.getVictimPlayer() == 1 && event.getVictimPiece() == 0
-                && event.getSquare().equals(square), "the event says who captured whom, and where");
-        event.getSquare().translate(5, 5);
-        check(event.getSquare().equals(square), "the event cannot be changed from outside");
+        int[] event = heard.get(0);
+        check(event[0] == 0 && event[1] == 0 && event[2] == 1 && event[3] == 0
+                && new Point(event[4], event[5]).equals(square), "the event says who captured whom, and where");
         System.out.println("PASS - the controller tells its observers about a capture");
 
         Setup none = new Setup();
         none.meet();
-        List<CaptureEvent> silent = new ArrayList<>();
-        none.controller.addCaptureListener(silent::add);
+        List<int[]> silent = new ArrayList<>();
+        none.controller.addObserver(captureOnly(silent));
         none.controller.addSpecialSquare(none.controller.getPieceBoardPosition(0, 0), SquareType.STAR, null, 0);
         check(none.controller.captureOpponentAt(0, 0) == null && silent.isEmpty(),
                 "a protected square: no capture and nobody is told");
@@ -86,16 +91,16 @@ public final class CaptureKickCheck {
         block.meet();
         block.game.getPlayer(1).getPiece(1).setOnBoard(true);
         block.game.getPlayer(1).getPiece(1).setSteps(block.game.getPlayer(1).getPiece(0).getSteps());
-        List<CaptureEvent> blocked = new ArrayList<>();
-        block.controller.addCaptureListener(blocked::add);
+        List<int[]> blocked = new ArrayList<>();
+        block.controller.addObserver(captureOnly(blocked));
         check(block.controller.captureOpponentAt(0, 0) == null && blocked.isEmpty(),
                 "a Double Block is not captured and nobody is told");
         Setup removed = new Setup();
         removed.meet();
-        List<CaptureEvent> late = new ArrayList<>();
-        CaptureListener l2 = late::add;
-        removed.controller.addCaptureListener(l2);
-        removed.controller.removeCaptureListener(l2);
+        List<int[]> late = new ArrayList<>();
+        PropertyChangeListener l2 = captureOnly(late);
+        removed.controller.addObserver(l2);
+        removed.controller.removeObserver(l2);
         removed.controller.captureOpponentAt(0, 0);
         check(late.isEmpty(), "a listener that was removed is not told");
         System.out.println("PASS - no news without a capture, and listeners can leave");
