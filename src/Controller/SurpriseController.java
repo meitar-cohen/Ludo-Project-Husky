@@ -4,17 +4,19 @@ import java.util.ArrayList;
 import java.util.List;
 import Model.Game;
 import Model.Piece;
+import Model.SurpriseActionHandler;
 import Model.SurpriseContext;
 import Model.SurpriseEngine;
+import Model.SurpriseOutcome;
 import Model.SurprisePlan;
 import Enums.Stage;
 import Enums.SurpriseEventType;
 
 /**
- * בקר הפתעות: מפעיל את Strategy שנבחרה ואת ההשפעה על מודל המשחק.
- * לא מכיל רכיבי Swing או החלטות על עיצוב הממשק.
+ * בקר הפתעות: מתאם בין המשחק לבין מנוע האסטרטגיות (SurpriseEngine).
+ * אינו מכיל switch/if לפי סוג הפתעה — ההחלטה והביצוע מואצלים ל-Strategy המתאימה.
  */
-public final class SurpriseController {
+public final class SurpriseController implements SurpriseActionHandler {
     private final Game game;
     private final MovementController movement;
     private final TurnController turns;
@@ -42,10 +44,6 @@ public final class SurpriseController {
         this.board = board;
     }
 
-    /**
-     * SRS 3.2.5.3.4 and 3.2.3.3.7 - a move caused by a surprise also stops on the square before an
-     * opponent's Double Block. Returns the step the piece really reaches ({@code to} when free).
-     */
     private int stopBeforeBlock(int playerIndex, int pieceIndex, int from, int to) {
         return board == null ? to : board.getStepsBeforeBlock(playerIndex, pieceIndex, from, to);
     }
@@ -54,21 +52,23 @@ public final class SurpriseController {
         return engine.draw(context(pieceIndex, routeSize));
     }
 
-    /** מחזירה לתצוגה רק את סוג ההפתעה, ללא חשיפת אובייקט מה-Model. */
+    // נקודת כניסה דטרמיניסטית לצורכי בדיקות.
+    public SurprisePlan resolveForPiece(SurpriseEventType type, int pieceIndex, int routeSize) {
+        return engine.resolve(type, context(pieceIndex, routeSize));
+    }
+    
+    
     public SurpriseEventType drawTypeForPiece(int pieceIndex, int routeSize) {
         return drawForPiece(pieceIndex, routeSize).getType();
     }
 
-    /** מפעילה את הסוג שכבר הוגרל, ללא הגרלה נוספת. */
     public SurpriseResolution applyType(SurpriseEventType type, int pieceIndex,
             int routeSize, int opponentIndex, int normalDie) {
-        return apply(resolveForPiece(type, pieceIndex, routeSize), pieceIndex,
-                routeSize, opponentIndex, normalDie);
-    }
-
-    // נקודת כניסה דטרמיניסטית לצורכי בדיקות.
-    public SurprisePlan resolveForPiece(SurpriseEventType type, int pieceIndex, int routeSize) {
-        return engine.resolve(type, context(pieceIndex, routeSize));
+        if (type == null) {
+            throw new IllegalArgumentException("Surprise type is required");
+        }
+        return apply(resolveForPiece(type, pieceIndex, routeSize),
+                pieceIndex, routeSize, opponentIndex, normalDie);
     }
 
     private SurpriseContext context(int pieceIndex, int routeSize) {
@@ -95,94 +95,87 @@ public final class SurpriseController {
     }
 
     /**
-     * מפעילה את ההשפעה. עבור MOVE_OPPONENT יש לספק יריב חוקי ותוצאת קובייה 1..6.
-     * עבור הסוגים האחרים הפרמטרים אינם בשימוש (העבירי ‎-1,0).
+     * מפעילה את אסטרטגיית ההפתעה המתאימה ללא תנאים לפי סוג ההפתעה.
      */
     public SurpriseResolution apply(SurprisePlan plan, int pieceIndex,
             int routeSize, int opponentIndex, int normalDie) {
         if (plan == null) throw new IllegalArgumentException("Missing surprise plan");
-        // הקונטקסט מוודא שהכלי הנוכחי והמשבצת תואמים למצב המשחק.
         SurpriseContext now = context(pieceIndex, routeSize);
         int actor = game.getCurrentPlayer();
         int start = now.getCurrentStep();
 
-        switch (plan.getType()) {
-            case GO_TO_FINISH: {
-                if (!movement.finishPieceFromSurprise(pieceIndex))
-                    throw new IllegalStateException("Cannot finish surprise piece");
-                return result(plan, actor, pieceIndex, -1, -1,
-                        "STRAIGHT TO HOME!", "Your piece reached the finish directly.");
-            }
-            case BACK_TO_CASTLE: {
-                if (!movement.returnPieceToCastleFromSurprise(pieceIndex))
-                    throw new IllegalStateException("Cannot return piece to castle");
-                return result(plan, actor, pieceIndex, -1, -1,
-                        "BACK TO THE CASTLE!", "Your piece returns to its castle.");
-            }
-            case BACK_3_SQUARES: {
-                int target = plan.getTargetStep();
-                if (target != Math.max(0, start - 3))
-                    throw new IllegalArgumentException("Invalid movement plan");
-                int reached = stopBeforeBlock(actor, pieceIndex, start, target);
-                if (!movement.applyEventMovement(pieceIndex, reached, routeSize))
-                    throw new IllegalStateException("Cannot move backward");
-                // the piece may stop early at an opponent's Double Block (also enforced in MovementController)
-                int actualTarget = game.getPlayer(actor).getPiece(pieceIndex).getSteps();
-                String text = actualTarget == target
-                        ? "Your piece moves back " + (start - actualTarget) + " squares."
-                        : actualTarget == start
-                        ? "A Double Block stops your piece: it cannot move back."
-                        : "A Double Block stops your piece after " + (start - actualTarget) + " squares.";
-                return result(plan, actor, pieceIndex, start, actualTarget, "A LITTLE DETOUR!", text);
-            }
-            case LOSE_NEXT_TURN: {
-                turns.markSkipNextTurn(actor);
-                return result(plan, actor, pieceIndex, -1, -1,
-                        "MISS YOUR NEXT TURN!", "Your next turn will be skipped.");
-            }
-            case EXTRA_ULTRABOOST_TURN: {
-                turns.requestSurpriseExtraTurn();
-                return result(plan, actor, pieceIndex, -1, -1,
-                        "BONUS ULTRABOOST!", "Roll again immediately with UltraBoost (1-6).");
-            }
-            case MOVE_OPPONENT_BACK: {
-                if (eligibleOpponents().isEmpty()) {
-                    return result(plan, actor, pieceIndex, -1, -1,
-                            "NO TARGET AVAILABLE", "No opponent has a piece on the board.");
-                }
-                if (!eligibleOpponents().contains(opponentIndex))
-                    throw new IllegalArgumentException("Invalid surprise opponent");
-                if (normalDie < 1 || normalDie > 6)
-                    throw new IllegalArgumentException("Normal die must be 1-6");
-                int chosen = -1;
-                // בוחרים את הכלי הראשון של היריב שעל המסלול.
-                for (int i = 0; i < Game.PIECES_PER_PLAYER; i++) {
-                    if (game.getPlayer(opponentIndex).getPiece(i).isOnBoard()) {
-                        chosen = i;
-                        break;
-                    }
-                }
-                if (chosen < 0) throw new IllegalStateException("Opponent target disappeared");
-                Piece enemy = game.getPlayer(opponentIndex).getPiece(chosen);
-                int before = enemy.getSteps();
-                int distance = (normalDie + 1) / 2; // עיגול כלפי מעלה לפי ההוראות
-                int wanted = Math.max(0, before - distance);
-                int reached = stopBeforeBlock(opponentIndex, chosen, before, wanted);
-                int after = movement.moveOpponentPieceBack(opponentIndex, chosen, before - reached);
-                if (after < 0) throw new IllegalStateException("Cannot move opponent backward");
-                return result(plan, opponentIndex, chosen, before, after,
-                        "OPPONENT DETOUR!", "Rolled " + normalDie + "; opponent moves back "
-                                + (before - after) + " squares."
-                                + (reached == wanted ? "" : " A Double Block stops it."));
-            }
-            default:
-                throw new IllegalStateException("Unhandled surprise: " + plan.getType());
-        }
+        SurpriseOutcome outcome = engine.execute(
+                plan, actor, pieceIndex, start, routeSize, opponentIndex, normalDie, this);
+
+        return new SurpriseResolution(
+                outcome.type(),
+                outcome.affectedPlayer(),
+                outcome.affectedPiece(),
+                outcome.beforeStep(),
+                outcome.afterStep(),
+                outcome.title(),
+                outcome.description());
     }
 
-    private static SurpriseResolution result(SurprisePlan plan, int player, int piece,
-            int before, int after, String title, String description) {
-        return new SurpriseResolution(plan.getType(), player, piece,
-                before, after, title, description);
+    // --- מימוש SurpriseActionHandler (פעולות המשחק עבור האסטרטגיות) ---
+
+    @Override
+    public boolean finishActivePiece(int pieceIndex) {
+        return movement.finishPieceFromSurprise(pieceIndex);
+    }
+
+    @Override
+    public boolean returnActivePieceToCastle(int pieceIndex) {
+        return movement.returnPieceToCastleFromSurprise(pieceIndex);
+    }
+
+    @Override
+    public int moveActivePieceBackward(int pieceIndex, int targetStep, int routeSize) {
+        int actor = game.getCurrentPlayer();
+        int start = game.getPlayer(actor).getPiece(pieceIndex).getSteps();
+        int reached = stopBeforeBlock(actor, pieceIndex, start, targetStep);
+        if (!movement.applyEventMovement(pieceIndex, reached, routeSize)) {
+            throw new IllegalStateException("Cannot move backward");
+        }
+        return game.getPlayer(actor).getPiece(pieceIndex).getSteps();
+    }
+
+    @Override
+    public void markSkipNextTurn(int actor) {
+        turns.markSkipNextTurn(actor);
+    }
+
+    @Override
+    public void requestSurpriseExtraTurn() {
+        turns.requestSurpriseExtraTurn();
+    }
+
+    @Override
+    public boolean hasEligibleOpponent() {
+        return !eligibleOpponents().isEmpty();
+    }
+
+    @Override
+    public boolean isEligibleOpponent(int opponentIndex) {
+        return eligibleOpponents().contains(opponentIndex);
+    }
+
+    @Override
+    public OpponentMoveResult moveOpponentPieceBackward(int opponentIndex, int distance) {
+        int chosen = -1;
+        for (int i = 0; i < Game.PIECES_PER_PLAYER; i++) {
+            if (game.getPlayer(opponentIndex).getPiece(i).isOnBoard()) {
+                chosen = i;
+                break;
+            }
+        }
+        if (chosen < 0) throw new IllegalStateException("Opponent target disappeared");
+        Piece enemy = game.getPlayer(opponentIndex).getPiece(chosen);
+        int before = enemy.getSteps();
+        int wanted = Math.max(0, before - distance);
+        int reached = stopBeforeBlock(opponentIndex, chosen, before, wanted);
+        int after = movement.moveOpponentPieceBack(opponentIndex, chosen, before - reached);
+        if (after < 0) throw new IllegalStateException("Cannot move opponent backward");
+        return new OpponentMoveResult(chosen, before, after, reached != wanted);
     }
 }
