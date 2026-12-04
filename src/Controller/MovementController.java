@@ -335,7 +335,7 @@ public class MovementController {
                 || game.getSelectedPiece().isInInnerPath() || innerPathStartStep < 0) {
             return false;
         }
-        if (isHardGame() && !game.getSelectedPiece().isInMiddlePath()) {
+        if (leadsToMiddlePath(game.getSelectedPiece())) {
             game.getSelectedPiece().setInMiddlePath(true);
         } else {
             game.getSelectedPiece().setInInnerPath(true);
@@ -351,6 +351,14 @@ public class MovementController {
                                           Color pieceColor) {
         return game.selectPiece(pieceIndex)
                 && enterInnerPathFromArrow(arrowColor, pieceColor, 0);
+    }
+
+    /**
+     * SRS 3.2.4.3.2 - true when the arrow of the given piece leads to the middle path (Hard, from the
+     * outer path). Otherwise the arrow leads to the inner path.
+     */
+    public boolean leadsToMiddlePath(Piece piece) {
+        return isHardGame() && !piece.isInMiddlePath();
     }
 
     /** True when the piece is on a path that still has an arrow to the next path. */
@@ -385,6 +393,18 @@ public class MovementController {
     }
 
     /**
+     * Like {@link #findArrowOnMove}, but for any piece of the current player and without selecting it,
+     * so the Double Block rules can ask it for every piece (the rolled steps are the pending steps).
+     */
+    public int findArrowOnRolledMove(int pieceIndex, int ownArrowStep) {
+        Piece piece = game.getPlayer(game.getCurrentPlayer()).getPiece(pieceIndex);
+        if (isEasyGame() || !piece.isOnBoard() || piece.isInHomePath() || piece.isInInnerPath()) {
+            return -1;
+        }
+        return arrowWithinReach(piece.getSteps(), game.getPendingSteps(), ownArrowStep);
+    }
+
+    /**
      * SRS 3.2.4.3.2 - after moving to a new path the piece continues with the steps
      * that are left. Returns the step of the next own arrow if these steps reach it
      * (Hard: the arrow of the middle path), otherwise -1.
@@ -397,11 +417,15 @@ public class MovementController {
         return arrowWithinReach(game.getSelectedPiece().getSteps(), remainingSteps, ownArrowStep);
     }
 
+    /**
+     * The arrow is reached when it is ahead of the piece within the steps, or when the piece stands on
+     * it: a piece that a Double Block on the next path keeps on its arrow uses the arrow with its next move.
+     */
     private static int arrowWithinReach(int currentStep, int steps, int arrowStep) {
         if (steps <= 0 || arrowStep < 0 || currentStep < 0) {
             return -1;
         }
-        return arrowStep > currentStep && arrowStep <= currentStep + steps
+        return arrowStep >= currentStep && arrowStep <= currentStep + steps
                 ? arrowStep : -1;
     }
 

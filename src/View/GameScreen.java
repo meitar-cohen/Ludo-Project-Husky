@@ -43,6 +43,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     private String captureNote = "";
     // true when the move that just ended captured a piece (such a move cannot be taken back)
     private boolean moveHadCapture;
+    // true when the move that is being played went through an arrow (such a move cannot be taken back)
+    private boolean crossedArrow;
     private final HistoryController history;
     private final MovementController pieces;
     private final GameController turns;
@@ -292,8 +294,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     /** A legal move exists, counting that a Double Block can stop a piece (SRS 3.2.5.3.4). */
     private boolean hasLegalMove() {
-        return pieces.hasAnyLegalMove(getCurrentRouteSizes(), getCurrentArrowSteps(),
-                turns.getPiecesStuckBehindBlock());
+        int[] arrowSteps = getCurrentArrowSteps();
+        return pieces.hasAnyLegalMove(getCurrentRouteSizes(), arrowSteps,
+                turns.getPiecesStuckBehindBlock(arrowSteps));
     }
 
     /** True when every piece in the castle is kept in by a Double Block on the start square. */
@@ -377,6 +380,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
      * SRS 3.2.4.3.1 -
      */
     private void onBoardPieceClicked(int pieceIndex) {
+        crossedArrow = false;
         int routeSize = board.getActiveRouteSize(pieceIndex);
         if (handleBlockedMove(pieceIndex, routeSize)) {
             return;
@@ -435,8 +439,10 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     /**
      * SRS 3.2.5.3.3 - 3.2.5.3.4 - handles the click when an opponent's Double Block is in the way
-     * of the move. The move is cut short (the piece stops on the square before the block), and it
-     * is allowed only when the player has no other piece that can make the whole move.
+     * of the move: on the way, or on the first square of the next path after the piece's arrow.
+     * The move is cut short (the piece stops on the square before the block, which is the arrow
+     * itself in the second case), and it is allowed only when the player has no other piece that
+     * can make the whole move.
      *
      * @return true when a block interferes and the click was handled here
      */
@@ -451,14 +457,19 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 ? arrowStep : firstStep + pieces.getMoveStepsForSelectedPiece();
         int player = turns.getCurrentPlayerIndex();
         int reach = turns.getStepsBeforeBlock(player, pieceIndex, firstStep, wantedStep);
-        if (reach == wantedStep) {
+        // the way is free; a piece that reaches its arrow goes on to the first square of the next path
+        boolean atArrowEntry = reach == wantedStep;
+        int ownerIndex = atArrowEntry
+                ? (arrowStep >= 0 ? turns.getArrowEntryBlockOwner(player, pieceIndex) : -1)
+                : turns.getBlockingPlayer(player, pieceIndex, firstStep, wantedStep);
+        if (ownerIndex < 0) {
             return false;
         }
-        String owner = turns.getPlayerNames()[
-                turns.getBlockingPlayer(player, pieceIndex, firstStep, wantedStep)];
+        String owner = turns.getPlayerNames()[ownerIndex];
         if (reach == firstStep) {
-            setStatus("A Double Block of " + owner
-                    + " is right in front of this piece. Choose another piece.");
+            setStatus("A Double Block of " + owner + (atArrowEntry
+                    ? " stands on the first square of the next path. Choose another piece."
+                    : " is right in front of this piece. Choose another piece."));
             return true;
         }
         if (turns.hasOtherPieceWithFreeMove(
@@ -467,8 +478,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                     + " is in the way. Choose a piece that can make the whole move.");
             return true;
         }
-        captureNote += "Double Block of " + owner
-                + " in the way - the piece stops before it. ";
+        captureNote += "Double Block of " + owner + (atArrowEntry
+                ? " on the next path - the piece stops on its arrow. "
+                : " in the way - the piece stops before it. ");
         if (!turns.movePiece(pieceIndex, reach, routeSize)) {
             setStatus("The selected move is not legal.");
             return true;
@@ -486,6 +498,16 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int startStep = pieces.getPieceStep(pieceIndex);
         int remaining = pieces.getMoveStepsForSelectedPiece()
                 - (arrowStep - startStep);
+        if (arrowStep == startStep) {
+            // the piece waited on its arrow (a Double Block stood on the next path): it makes
+            // no move on this path, so there is nothing to log, and it goes straight through
+            if (!pieces.movePiece(pieceIndex, arrowStep, routeSize)) {
+                setStatus("The selected move is not legal.");
+                return;
+            }
+            crossArrow(pieceIndex, remaining);
+            return;
+        }
         if (!turns.movePiece(pieceIndex, arrowStep, routeSize)) {
             setStatus("The selected move is not legal.");
             return;
@@ -496,6 +518,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     /** SRS 3.2.4.3.2 - the piece is on its own arrow: move it to the next path. */
     private void crossArrow(int pieceIndex, int remaining) {
+        crossedArrow = true;
         Color arrowColor = board.getArrowColorAtStep(
                 pieceIndex, pieces.getPieceStep(pieceIndex));
         Color pieceColor = BoardPanel.colorOf(turns.getCurrentPlayerColor());
@@ -517,12 +540,14 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int wanted = nextArrow >= 0 ? nextArrow : remaining;
         // SRS 3.2.5.3.4 - an opponent's Double Block on the new path stops the piece before it
         int target = stopBeforeBlock(pieceIndex, 0, wanted);
-        boolean blocked = target != wanted;
+        // ... and one on the first square after the next arrow keeps the piece on that arrow
+        boolean toNextArrow = nextArrow >= 0 && target == wanted
+                && !isArrowEntryBlocked(pieceIndex);
         if (!pieces.continueMoveAfterArrow(pieceIndex, target, routeSize)) {
             throw new IllegalStateException("Arrow move is not legal");
         }
         setStatus("Matching arrow! Piece moved to " + pathName + ".");
-        if (nextArrow >= 0 && !blocked) {
+        if (toNextArrow) {
             board.animatePiece(pieceIndex, 0, nextArrow,
                     () -> crossArrow(pieceIndex, remaining - nextArrow));
         } else {
@@ -535,7 +560,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     private void finishEventMovement(int pieceIndex) {
         int ownArrow = board.getOwnArrowStep(pieceIndex);
         if (ownArrow >= 0 && ownArrow == pieces.getPieceStep(pieceIndex)
-                && pieces.canUseArrows(pieceIndex)) {
+                && pieces.canUseArrows(pieceIndex) && !isArrowEntryBlocked(pieceIndex)) {
             crossArrow(pieceIndex, 0);
             return;
         }
@@ -563,7 +588,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 + pieces.getMoveStepsForSelectedPiece()
                 + " squares.");
         endTurnOrExtraTurn();
-        if (!moveHadCapture) {
+        // a move through an arrow cannot be taken back: the part on the new path is not a command, so
+        // the last command of the game would be the move to the arrow, or one of an earlier turn
+        if (!moveHadCapture && !crossedArrow) {
             turns.markLastMoveUndoable();
             sidebar.refreshUndo();
         }
@@ -799,6 +826,19 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         }
         captureNote += message;          // `next` runs when the kick animation is over
         setStatus("");
+    }
+
+    /**
+     * SRS 3.2.4.3.2, 3.2.5.3.3 - true (and the player is told) when an opponent's Double Block stands on
+     * the first square after the piece's arrow: the piece cannot enter that path, it stays on its arrow.
+     */
+    private boolean isArrowEntryBlocked(int pieceIndex) {
+        int owner = turns.getArrowEntryBlockOwner(turns.getCurrentPlayerIndex(), pieceIndex);
+        if (owner >= 0) {
+            captureNote += "Double Block of " + turns.getPlayerNames()[owner]
+                    + " on the next path - the piece stops on its arrow. ";
+        }
+        return owner >= 0;
     }
 
     /**

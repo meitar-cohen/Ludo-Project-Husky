@@ -47,6 +47,14 @@ public final class DoubleBlockCheck {
             game.setLastStepDie(steps);
             game.setStage(Stage.MOVE);
         }
+
+        /** Turn of Green with the given rolled steps, ready to choose a piece. */
+        void greenMoves(int steps) {
+            game.setCurrentPlayer(0);
+            game.setPendingSteps(steps);
+            game.setLastStepDie(steps);
+            game.setStage(Stage.MOVE);
+        }
     }
 
     // Easy board: Green step 10 is the same square as Red step 23 (Green starts at 0, Red at 39)
@@ -173,6 +181,106 @@ public final class DoubleBlockCheck {
         check(medium.controller.getStepsBeforeBlock(1, 0, 15, 25) == 20,
                 "the block works on the outer ring of Medium");
         System.out.println("PASS - the block on the outer ring");
+
+        arrowEntryChecks();
         System.out.println("All Double Block checks passed.");
+    }
+
+    /**
+     * SRS 3.2.4.3.2 + 3.2.5.3.3: the arrow leads onto the first square of the next path. A block of an
+     * opponent on that square can neither be stood on nor passed, so the piece cannot go through its
+     * arrow: it stops on the arrow and waits there. Squares of the old path behind the arrow are not walked.
+     */
+    private static void arrowEntryChecks() {
+        final int[] outer = {64, 64, 64, 64};
+        final int[] arrow = {57, -1, -1, -1};      // Green's own arrow on the 64-square outer ring of Medium
+
+        // a piece that waits on its arrow, Red's block on the first square of the inner path
+        Setup waiting = new Setup("Medium");
+        waiting.place(0, 0, 57);
+        TestPlayers.placeBlockAfterArrow(waiting.controller, waiting.game, 0, 1, 0, "inner");
+        check(waiting.controller.getArrowEntryBlockOwner(0, 0) == 1,
+                "Red's block on the first square of the inner path is found");
+        waiting.greenMoves(3);
+        check(waiting.controller.getPiecesStuckBehindBlock(arrow)[0],
+                "a piece on its arrow cannot enter the path that holds the block");
+        check(!waiting.controller.getPiecesStuckBehindBlock()[0],
+                "without the arrow information the same piece looks free");
+        check(!waiting.movement.hasAnyLegalMove(outer, arrow, waiting.controller.getPiecesStuckBehindBlock(arrow)),
+                "when the only piece waits on its arrow there is no legal move");
+        waiting.game.getPlayer(1).getPiece(1).setSteps(20);
+        check(waiting.controller.getArrowEntryBlockOwner(0, 0) == -1,
+                "the block is cancelled when one of its pieces moves: the piece may enter");
+        check(!waiting.controller.getPiecesStuckBehindBlock(arrow)[0], "the waiting piece is free again");
+        System.out.println("PASS - a piece on its arrow waits while a block stands behind the arrow");
+
+        // the owner is not stopped by its own block
+        Setup own = new Setup("Medium");
+        own.place(0, 0, 57);
+        TestPlayers.placeBlockAfterArrow(own.controller, own.game, 0, 0, 1, "inner");
+        check(own.controller.getDoubleBlockOwnerAt(own.controller.getPieceBoardPosition(0, 1)) == 0,
+                "setup: Green's own pieces form a block on the first square of the inner path");
+        check(own.controller.getArrowEntryBlockOwner(0, 0) == -1,
+                "the owner of the block can enter its path");
+        // no arrow, no entry: Easy, and a piece that already is on the inner path
+        Setup easy = new Setup("Easy");
+        easy.place(0, 0, 10);
+        check(easy.controller.getArrowEntryBlockOwner(0, 0) == -1, "Easy: there are no arrows");
+        Setup inner = new Setup("Medium");
+        inner.place(0, 0, 10);
+        inner.game.getPlayer(0).getPiece(0).setInInnerPath(true);
+        TestPlayers.placeBlockAfterArrow(inner.controller, inner.game, 0, 1, 0, "inner");
+        check(inner.controller.getArrowEntryBlockOwner(0, 0) == -1,
+                "a piece on the inner path has no arrow to use");
+        System.out.println("PASS - own block, Easy and the inner path: nothing stops the piece");
+
+        // a piece that is still on its way to the arrow can walk up to it
+        Setup before = new Setup("Medium");
+        before.place(0, 0, 54);
+        TestPlayers.placeBlockAfterArrow(before.controller, before.game, 0, 1, 0, "inner");
+        before.greenMoves(3);                      // 54 + 3 reaches the arrow exactly
+        check(!before.controller.getPiecesStuckBehindBlock(arrow)[0],
+                "a piece can walk up to its arrow, the block only stops it there");
+        check(before.movement.hasAnyLegalMove(outer, arrow, before.controller.getPiecesStuckBehindBlock(arrow)),
+                "walking up to the arrow is a legal move");
+        before.place(0, 1, 20);
+        check(before.controller.hasOtherPieceWithFreeMove(0, outer, arrow),
+                "another piece has a whole free move");
+        check(!before.controller.hasOtherPieceWithFreeMove(1, outer, arrow),
+                "the move through the arrow is not a whole free move: the block is right behind the arrow");
+        System.out.println("PASS - a piece may walk up to its arrow, the move through it is not free");
+
+        // squares of the outer ring behind the arrow are not walked: a block there does not matter
+        Setup behind = new Setup("Medium");
+        behind.place(0, 0, 57);
+        behind.place(1, 0, 10);                    // Red's outer step 10 is Green's outer step 58
+        behind.place(1, 1, 10);
+        behind.greenMoves(3);
+        check(behind.controller.getStepsBeforeBlock(0, 0, 57, 60) == 57,
+                "setup: Red's block stands on the outer ring, right behind the arrow");
+        check(!behind.controller.getPiecesStuckBehindBlock(arrow)[0],
+                "the piece goes through the arrow, it does not walk on along the outer ring");
+        check(behind.controller.getPiecesStuckBehindBlock()[0],
+                "(without the arrow information that block would stop the piece)");
+        System.out.println("PASS - a block behind the arrow on the old path does not matter");
+
+        // Hard: outer arrow -> middle path, middle arrow -> inner path
+        Setup hardOuter = new Setup("Hard");
+        hardOuter.place(0, 0, 63);
+        TestPlayers.placeBlockAfterArrow(hardOuter.controller, hardOuter.game, 0, 1, 0, "middle");
+        check(hardOuter.controller.getArrowEntryBlockOwner(0, 0) == 1,
+                "Hard: the outer arrow leads to the middle path, Red's block stands there");
+        Setup hardOther = new Setup("Hard");
+        hardOther.place(0, 0, 63);
+        TestPlayers.placeBlockAfterArrow(hardOther.controller, hardOther.game, 0, 1, 0, "inner");
+        check(hardOther.controller.getArrowEntryBlockOwner(0, 0) == -1,
+                "Hard: a block on the inner path is not behind the outer arrow");
+        Setup hardMiddle = new Setup("Hard");
+        hardMiddle.place(0, 0, 60);
+        hardMiddle.game.getPlayer(0).getPiece(0).setInMiddlePath(true);
+        TestPlayers.placeBlockAfterArrow(hardMiddle.controller, hardMiddle.game, 0, 1, 0, "inner");
+        check(hardMiddle.controller.getArrowEntryBlockOwner(0, 0) == 1,
+                "Hard: the middle arrow leads to the inner path, Red's block stands there");
+        System.out.println("PASS - Hard: the block is looked for on the path that the arrow leads to");
     }
 }
