@@ -478,10 +478,47 @@ public class GameController {
     }
 
     /**
+     * SRS 3.2.4.3.2, 3.2.5.3.3 - the arrow of a piece leads onto the first square of the next path.
+     * An opponent's Double Block on that square can neither be stood on nor passed, so the piece
+     * cannot go through the arrow: it stops on the arrow (the square before the block) and waits.
+     *
+     * @return the index of the player whose Double Block stands on that square, or -1 when the piece
+     *         may enter (no block, a block of the piece's own player, or the piece has no arrow to use)
+     */
+    public int getArrowEntryBlockOwner(int playerIndex, int pieceIndex) {
+        Piece piece = game.getPlayer(playerIndex).getPiece(pieceIndex);
+        if (!piece.isOnBoard() || piece.isInHomePath() || piece.isInInnerPath()
+                || "Easy".equals(game.getDifficulty())) {
+            return -1;
+        }
+        Piece afterArrow = new Piece();
+        afterArrow.setOnBoard(true);
+        if (pieces.leadsToMiddlePath(piece)) {
+            afterArrow.setInMiddlePath(true);
+        } else {
+            afterArrow.setInInnerPath(true);
+        }
+        int owner = getDoubleBlockOwnerAt(squareAtStep(playerIndex, afterArrow, 0));
+        return owner == playerIndex ? -1 : owner;
+    }
+
+    /**
      * SRS 3.2.5.3.4 - for every piece of the current player: true when a Double Block stands
      * on the very next square of the rolled move, so the piece cannot move at all.
+     * Arrows are not taken into account, see {@link #getPiecesStuckBehindBlock(int[])}.
      */
     public boolean[] getPiecesStuckBehindBlock() {
+        return getPiecesStuckBehindBlock(null);
+    }
+
+    /**
+     * Same as {@link #getPiecesStuckBehindBlock()}, for moves that go through the piece's own arrow:
+     * such a piece is stuck when a Double Block stands on the next square on the way to the arrow, or
+     * when it waits on the arrow and a Double Block stands on the first square of the next path.
+     *
+     * @param ownArrowSteps step of the own arrow of every piece (-1 when none), may be null
+     */
+    public boolean[] getPiecesStuckBehindBlock(int[] ownArrowSteps) {
         int player = game.getCurrentPlayer();
         boolean[] stuck = new boolean[PIECES_PER_PLAYER];
         int steps = game.getPendingSteps();
@@ -490,10 +527,22 @@ public class GameController {
             if (steps > 0 && model.isOnBoard() && !model.isFinished()
                     && !model.isInHomePath()) {
                 int from = model.getSteps();
-                stuck[piece] = getStepsBeforeBlock(player, piece, from, from + steps) == from;
+                int arrow = pieces.findArrowOnRolledMove(piece, arrowStepOf(ownArrowSteps, piece));
+                if (arrow == from) {
+                    stuck[piece] = getArrowEntryBlockOwner(player, piece) >= 0;
+                } else if (arrow > from) {
+                    stuck[piece] = getStepsBeforeBlock(player, piece, from, arrow) == from;
+                } else {
+                    stuck[piece] = getStepsBeforeBlock(player, piece, from, from + steps) == from;
+                }
             }
         }
         return stuck;
+    }
+
+    private static int arrowStepOf(int[] ownArrowSteps, int piece) {
+        return ownArrowSteps != null && ownArrowSteps.length == PIECES_PER_PLAYER
+                ? ownArrowSteps[piece] : -1;
     }
 
     /**
@@ -510,19 +559,31 @@ public class GameController {
             if (piece == exceptPiece) {
                 continue;
             }
-            int arrow = ownArrowSteps != null && ownArrowSteps.length == PIECES_PER_PLAYER
-                    ? ownArrowSteps[piece] : -1;
+            int arrow = arrowStepOf(ownArrowSteps, piece);
             if (!pieces.isPieceMoveLegal(piece, routeSizes[piece], arrow)) {
                 continue;
             }
             Piece model = game.getPlayer(player).getPiece(piece);
             int from = model.getSteps();
-            if (model.isInHomePath()
-                    || getStepsBeforeBlock(player, piece, from, from + steps) == from + steps) {
+            if (model.isInHomePath() || isWholeMoveFree(player, piece, from, steps, arrow)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * True when no opponent's Double Block stops the whole rolled move of the piece. A move that goes
+     * through the piece's own arrow is free when the way to the arrow and the first square of the next
+     * path are free (the squares of the old path behind the arrow are not walked).
+     */
+    private boolean isWholeMoveFree(int player, int piece, int from, int steps, int ownArrowStep) {
+        int arrow = pieces.findArrowOnRolledMove(piece, ownArrowStep);
+        if (arrow >= 0) {
+            return getStepsBeforeBlock(player, piece, from, arrow) == arrow
+                    && getArrowEntryBlockOwner(player, piece) < 0;
+        }
+        return getStepsBeforeBlock(player, piece, from, from + steps) == from + steps;
     }
 
     /**
