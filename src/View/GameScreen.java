@@ -505,7 +505,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 setStatus("The selected move is not legal.");
                 return;
             }
-            crossArrow(pieceIndex, remaining);
+            crossArrow(pieceIndex, remaining, false);
             return;
         }
         if (!turns.movePiece(pieceIndex, arrowStep, routeSize)) {
@@ -513,11 +513,16 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             return;
         }
         board.animatePiece(pieceIndex, startStep, arrowStep,
-                () -> crossArrow(pieceIndex, remaining));
+                () -> crossArrow(pieceIndex, remaining, false));
     }
 
-    /** SRS 3.2.4.3.2 - the piece is on its own arrow: move it to the next path. */
-    private void crossArrow(int pieceIndex, int remaining) {
+    /**
+     * SRS 3.2.4.3.2 - the piece is on its own arrow: move it to the next path.
+     *
+     * @param afterQuestion true when the move comes from a question answer: then the square where
+     *                      the move ends does not start another question or surprise (SRS 3.2.3.3.7)
+     */
+    private void crossArrow(int pieceIndex, int remaining, boolean afterQuestion) {
         crossedArrow = true;
         Color arrowColor = board.getArrowColorAtStep(
                 pieceIndex, pieces.getPieceStep(pieceIndex));
@@ -549,19 +554,24 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         setStatus("Matching arrow! Piece moved to " + pathName + ".");
         if (toNextArrow) {
             board.animatePiece(pieceIndex, 0, nextArrow,
-                    () -> crossArrow(pieceIndex, remaining - nextArrow));
+                    () -> crossArrow(pieceIndex, remaining - nextArrow, afterQuestion));
         } else {
-            board.animatePiece(pieceIndex, 0, target,
-                    () -> finishPieceMovement(pieceIndex));
+            board.animatePiece(pieceIndex, 0, target, afterQuestion
+                    ? () -> captureThen(pieceIndex, this::endTurnOrExtraTurn)
+                    : () -> finishPieceMovement(pieceIndex));
         }
     }
 
-    /** SRS 3.2.3.3.7 - a forward move from a question can also stop on an arrow. */
-    private void finishEventMovement(int pieceIndex) {
+    /**
+     * SRS 3.2.3.3.7 - a forward move from a question can also reach the piece's arrow: then the piece
+     * goes through it with the steps that are left (none when it stopped on the arrow). The square
+     * where the move ends does not start another question or surprise.
+     */
+    private void finishEventMovement(int pieceIndex, int stepsAfterArrow) {
         int ownArrow = board.getOwnArrowStep(pieceIndex);
         if (ownArrow >= 0 && ownArrow == pieces.getPieceStep(pieceIndex)
                 && pieces.canUseArrows(pieceIndex) && !isArrowEntryBlocked(pieceIndex)) {
-            crossArrow(pieceIndex, 0);
+            crossArrow(pieceIndex, stepsAfterArrow, true);
             return;
         }
         captureThen(pieceIndex, this::endTurnOrExtraTurn);
@@ -618,9 +628,14 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 	    Window owner = SwingUtilities.getWindowAncestor(this);
 	    QuestionDialog dialog = new QuestionDialog(owner, turns);
 	    dialog.setVisible(true);
-	    boolean correct = dialog.isCorrect();
+	    moveAfterAnswer(pieceIndex, dialog.isCorrect());
+	}
 
-
+    /**
+     * SRS 3.2.6.3.2 - moves the piece after the question: forward when the answer is correct,
+     * back when it is wrong, by 1, 2 or 3 squares according to the question's level.
+     */
+    private void moveAfterAnswer(int pieceIndex, boolean correct) {
         // מיקום הכלי לפני התנועה בעקבות השאלה
         int startStep = pieces.getPieceStep(pieceIndex);
 
@@ -633,9 +648,21 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 questionSteps,
                 board.getActiveRouteSize(pieceIndex));
 
+        // SRS 3.2.4.3.2 - like a normal move, a correct answer that passes over the piece's own
+        // arrow (or stops on it) takes the piece to the next path with the steps that are left.
+        // A wrong answer moves back and never uses an arrow
+        int arrowStep = correct
+                ? pieces.findArrowOnRemainingSteps(
+                        pieceIndex, questionSteps, board.getOwnArrowStep(pieceIndex))
+                : -1;
+        boolean reachesArrow = arrowStep > startStep;
+
         // SRS 3.2.5.3.4 - forward or backward, an opponent's Double Block stops the piece
         // on the square before it
-        targetStep = stopBeforeBlock(pieceIndex, startStep, targetStep);
+        targetStep = stopBeforeBlock(
+                pieceIndex, startStep, reachesArrow ? arrowStep : targetStep);
+        int stepsAfterArrow = reachesArrow && targetStep == arrowStep
+                ? questionSteps - (arrowStep - startStep) : 0;
 
         // עדכון ההודעה בהתאם לתוצאת התנועה
         if (targetStep == startStep) {
@@ -658,7 +685,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 pieceIndex,
                 startStep,
                 targetStep,
-                () -> finishEventMovement(pieceIndex)
+                () -> finishEventMovement(pieceIndex, stepsAfterArrow)
         );
     }
 
