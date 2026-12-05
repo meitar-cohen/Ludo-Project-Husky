@@ -133,6 +133,10 @@ public final class SurpriseController implements SurpriseActionHandler {
                 plan, actor, pieceIndex, start, routeSize,
                 opponentIndex, opponentPieceIndex, normalDie, this);
 
+        Piece activePiece = game.getPlayer(actor).getPiece(pieceIndex);
+        boolean clearHighlight = !activePiece.isOnBoard() || activePiece.isFinished();
+        boolean passTurn = clearHighlight && movement.isCurrentPlayerFinished();
+
         return new SurpriseResolution(
                 outcome.type(),
                 outcome.affectedPlayer(),
@@ -140,7 +144,9 @@ public final class SurpriseController implements SurpriseActionHandler {
                 outcome.beforeStep(),
                 outcome.afterStep(),
                 outcome.title(),
-                outcome.description());
+                outcome.description(),
+                clearHighlight,
+                passTurn);
     }
 
     // --- מימוש SurpriseActionHandler (פעולות המשחק עבור האסטרטגיות) ---

@@ -86,52 +86,26 @@ final class SurpriseFlow {
                 board.getActiveRouteSize(pieceIndex), opponent, opponentPiece, die);
 
         SurpriseDialog dialog = new SurpriseDialog(owner,
-                outcome.getTitle(), heading(type), outcome.getDescription());
+                outcome.getTitle(), outcome.getHeading(), outcome.getDescription());
         dialog.setVisible(true);
         status.accept(outcome.getDescription());
-        switch (type) {
-            case GO_TO_FINISH:
-                board.clearHighlight();
-                if (game.getMovementController().isCurrentPlayerFinished()) passTurn.run();
-                else endTurn.run();
-                break;
-            case BACK_TO_CASTLE:
-                board.clearHighlight();
-                endTurn.run();
-                break;
-            case BACK_3_SQUARES:
-                board.animatePiece(pieceIndex, outcome.getBeforeStep(),
-                        outcome.getAfterStep(),
-                        endTurnAfterCapture(game.getCurrentPlayerIndex(), pieceIndex));
-                break;
-            case MOVE_OPPONENT_BACK:
-                if (outcome.hasAnimatedMovement()) {
-                    board.animateOtherPlayerPiece(outcome.getAffectedPlayer(),
-                            outcome.getAffectedPiece(), outcome.getBeforeStep(),
-                            outcome.getAfterStep(),
-                            endTurnAfterCapture(outcome.getAffectedPlayer(),
-                                    outcome.getAffectedPiece()));
-                } else {
-                    endTurn.run();
-                }
-                break;
-            case LOSE_NEXT_TURN:
-            case EXTRA_ULTRABOOST_TURN:
-                endTurn.run();
-                break;
-            default:
-                throw new IllegalStateException("Unknown surprise effect");
+        if (outcome.shouldClearHighlight()) {
+            board.clearHighlight();
+            if (outcome.shouldPassTurn()) passTurn.run();
+            else endTurn.run();
+        } else if (outcome.hasAnimatedMovement()) {
+            int movedPlayer = outcome.getAffectedPlayer();
+            int movedPiece = outcome.getAffectedPiece();
+            Runnable afterMove = endTurnAfterCapture(movedPlayer, movedPiece);
+            if (movedPlayer == game.getCurrentPlayerIndex()) {
+                board.animatePiece(movedPiece, outcome.getBeforeStep(),
+                        outcome.getAfterStep(), afterMove);
+            } else {
+                board.animateOtherPlayerPiece(movedPlayer, movedPiece,
+                        outcome.getBeforeStep(), outcome.getAfterStep(), afterMove);
+            }
+        } else {
+            endTurn.run();
         }
-    }
-
-    private static String heading(SurpriseEventType type) {
-        return switch (type) {
-            case GO_TO_FINISH -> "INSTANT FINISH";
-            case MOVE_OPPONENT_BACK -> "OPPONENT MOVEMENT";
-            case BACK_TO_CASTLE -> "RETURN TO CASTLE";
-            case BACK_3_SQUARES -> "BACK 3 SQUARES";
-            case LOSE_NEXT_TURN -> "SKIP NEXT TURN";
-            case EXTRA_ULTRABOOST_TURN -> "ULTRA BOOST ROLL";
-        };
     }
 }
