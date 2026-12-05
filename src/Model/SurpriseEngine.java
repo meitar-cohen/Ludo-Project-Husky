@@ -76,12 +76,20 @@ public final class SurpriseEngine {
     public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
             int startStep, int routeSize, int opponentIndex, int normalDie,
             SurpriseActionHandler actions) {
+        return execute(plan, actor, pieceIndex, startStep, routeSize,
+                opponentIndex, -1, normalDie, actions);
+    }
+
+    public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
+            int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+            int normalDie, SurpriseActionHandler actions) {
         if (plan == null) {
             throw new IllegalArgumentException("Missing surprise plan");
         }
         Objects.requireNonNull(actions, "Surprise action handler is required");
         return strategyFor(plan.getType()).execute(
-                plan, actor, pieceIndex, startStep, routeSize, opponentIndex, normalDie, actions);
+                plan, actor, pieceIndex, startStep, routeSize,
+                opponentIndex, opponentPieceIndex, normalDie, actions);
     }
 
     private SurpriseStrategy strategyFor(SurpriseEventType type) {
