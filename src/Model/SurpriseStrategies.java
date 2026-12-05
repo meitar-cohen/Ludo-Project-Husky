@@ -28,8 +28,8 @@ public final class SurpriseStrategies {
 
         @Override
         public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
-                int startStep, int routeSize, int opponentIndex, int normalDie,
-                SurpriseActionHandler actions) {
+                int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+                int normalDie, SurpriseActionHandler actions) {
             if (!actions.finishActivePiece(pieceIndex)) {
                 throw new IllegalStateException("Cannot finish surprise piece");
             }
@@ -53,8 +53,8 @@ public final class SurpriseStrategies {
 
         @Override
         public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
-                int startStep, int routeSize, int opponentIndex, int normalDie,
-                SurpriseActionHandler actions) {
+                int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+                int normalDie, SurpriseActionHandler actions) {
             if (!actions.hasEligibleOpponent()) {
                 return new SurpriseOutcome(getType(), actor, pieceIndex, -1, -1,
                         "NO TARGET AVAILABLE", "No opponent has a piece on the board.");
@@ -67,7 +67,7 @@ public final class SurpriseStrategies {
             }
             int distance = (normalDie + 1) / 2; // עיגול כלפי מעלה לפי ההוראות
             SurpriseActionHandler.OpponentMoveResult move =
-                    actions.moveOpponentPieceBackward(opponentIndex, distance);
+                    actions.moveOpponentPieceBackward(opponentIndex, opponentPieceIndex, distance);
             String text = "Rolled " + normalDie + "; opponent moves back "
                     + (move.beforeStep() - move.afterStep()) + " squares."
                     + (move.stoppedByBlock() ? " A Double Block stops it." : "");
@@ -91,8 +91,8 @@ public final class SurpriseStrategies {
 
         @Override
         public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
-                int startStep, int routeSize, int opponentIndex, int normalDie,
-                SurpriseActionHandler actions) {
+                int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+                int normalDie, SurpriseActionHandler actions) {
             if (!actions.returnActivePieceToCastle(pieceIndex)) {
                 throw new IllegalStateException("Cannot return piece to castle");
             }
@@ -117,8 +117,8 @@ public final class SurpriseStrategies {
 
         @Override
         public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
-                int startStep, int routeSize, int opponentIndex, int normalDie,
-                SurpriseActionHandler actions) {
+                int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+                int normalDie, SurpriseActionHandler actions) {
             int target = plan.getTargetStep();
             if (target != Math.max(0, startStep - 3)) {
                 throw new IllegalArgumentException("Invalid movement plan");
@@ -149,8 +149,8 @@ public final class SurpriseStrategies {
 
         @Override
         public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
-                int startStep, int routeSize, int opponentIndex, int normalDie,
-                SurpriseActionHandler actions) {
+                int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+                int normalDie, SurpriseActionHandler actions) {
             actions.markSkipNextTurn(actor);
             return new SurpriseOutcome(getType(), actor, pieceIndex, -1, -1,
                     "MISS YOUR NEXT TURN!", "Your next turn will be skipped.");
@@ -172,8 +172,8 @@ public final class SurpriseStrategies {
 
         @Override
         public SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
-                int startStep, int routeSize, int opponentIndex, int normalDie,
-                SurpriseActionHandler actions) {
+                int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+                int normalDie, SurpriseActionHandler actions) {
             actions.requestSurpriseExtraTurn();
             return new SurpriseOutcome(getType(), actor, pieceIndex, -1, -1,
                     "BONUS ULTRABOOST!", "Roll again immediately with UltraBoost (1-6).");

@@ -56,19 +56,23 @@ public final class SurpriseController implements SurpriseActionHandler {
     public SurprisePlan resolveForPiece(SurpriseEventType type, int pieceIndex, int routeSize) {
         return engine.resolve(type, context(pieceIndex, routeSize));
     }
-    
-    
+
     public SurpriseEventType drawTypeForPiece(int pieceIndex, int routeSize) {
         return drawForPiece(pieceIndex, routeSize).getType();
     }
 
     public SurpriseResolution applyType(SurpriseEventType type, int pieceIndex,
             int routeSize, int opponentIndex, int normalDie) {
+        return applyType(type, pieceIndex, routeSize, opponentIndex, -1, normalDie);
+    }
+
+    public SurpriseResolution applyType(SurpriseEventType type, int pieceIndex,
+            int routeSize, int opponentIndex, int opponentPieceIndex, int normalDie) {
         if (type == null) {
             throw new IllegalArgumentException("Surprise type is required");
         }
         return apply(resolveForPiece(type, pieceIndex, routeSize),
-                pieceIndex, routeSize, opponentIndex, normalDie);
+                pieceIndex, routeSize, opponentIndex, opponentPieceIndex, normalDie);
     }
 
     private SurpriseContext context(int pieceIndex, int routeSize) {
@@ -94,18 +98,40 @@ public final class SurpriseController implements SurpriseActionHandler {
         return result;
     }
 
+    /** מחזירה את אינדקסי הכלים של היריב הנמצאים על הלוח וניתנים להזזה בהפתעה. */
+    public List<Integer> eligibleOpponentPieces(int opponentIndex) {
+        List<Integer> result = new ArrayList<>();
+        if (opponentIndex < 0 || opponentIndex >= game.getPlayerCount()
+                || opponentIndex == game.getCurrentPlayer()
+                || game.isPlayerFinished(opponentIndex)) {
+            return result;
+        }
+        for (int piece = 0; piece < Game.PIECES_PER_PLAYER; piece++) {
+            if (game.getPlayer(opponentIndex).getPiece(piece).isOnBoard()) {
+                result.add(piece);
+            }
+        }
+        return result;
+    }
+
     /**
      * מפעילה את אסטרטגיית ההפתעה המתאימה ללא תנאים לפי סוג ההפתעה.
      */
     public SurpriseResolution apply(SurprisePlan plan, int pieceIndex,
             int routeSize, int opponentIndex, int normalDie) {
+        return apply(plan, pieceIndex, routeSize, opponentIndex, -1, normalDie);
+    }
+
+    public SurpriseResolution apply(SurprisePlan plan, int pieceIndex,
+            int routeSize, int opponentIndex, int opponentPieceIndex, int normalDie) {
         if (plan == null) throw new IllegalArgumentException("Missing surprise plan");
         SurpriseContext now = context(pieceIndex, routeSize);
         int actor = game.getCurrentPlayer();
         int start = now.getCurrentStep();
 
         SurpriseOutcome outcome = engine.execute(
-                plan, actor, pieceIndex, start, routeSize, opponentIndex, normalDie, this);
+                plan, actor, pieceIndex, start, routeSize,
+                opponentIndex, opponentPieceIndex, normalDie, this);
 
         return new SurpriseResolution(
                 outcome.type(),
@@ -161,12 +187,21 @@ public final class SurpriseController implements SurpriseActionHandler {
     }
 
     @Override
-    public OpponentMoveResult moveOpponentPieceBackward(int opponentIndex, int distance) {
+    public OpponentMoveResult moveOpponentPieceBackward(
+            int opponentIndex, int opponentPieceIndex, int distance) {
         int chosen = -1;
-        for (int i = 0; i < Game.PIECES_PER_PLAYER; i++) {
-            if (game.getPlayer(opponentIndex).getPiece(i).isOnBoard()) {
-                chosen = i;
-                break;
+        if (opponentPieceIndex >= 0) {
+            if (opponentPieceIndex >= Game.PIECES_PER_PLAYER
+                    || !game.getPlayer(opponentIndex).getPiece(opponentPieceIndex).isOnBoard()) {
+                throw new IllegalArgumentException("Invalid surprise opponent piece");
+            }
+            chosen = opponentPieceIndex;
+        } else {
+            for (int i = 0; i < Game.PIECES_PER_PLAYER; i++) {
+                if (game.getPlayer(opponentIndex).getPiece(i).isOnBoard()) {
+                    chosen = i;
+                    break;
+                }
             }
         }
         if (chosen < 0) throw new IllegalStateException("Opponent target disappeared");

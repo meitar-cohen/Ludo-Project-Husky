@@ -23,5 +23,5 @@ public interface SurpriseActionHandler {
 
     boolean isEligibleOpponent(int opponentIndex);
 
-    OpponentMoveResult moveOpponentPieceBackward(int opponentIndex, int distance);
+    OpponentMoveResult moveOpponentPieceBackward(int opponentIndex, int opponentPieceIndex, int distance);
 }
