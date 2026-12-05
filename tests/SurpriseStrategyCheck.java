@@ -71,9 +71,11 @@ public final class SurpriseStrategyCheck {
         }
 
         @Override
-        public OpponentMoveResult moveOpponentPieceBackward(int opponentIndex, int distance) {
+        public OpponentMoveResult moveOpponentPieceBackward(
+                int opponentIndex, int opponentPieceIndex, int distance) {
             lastOpponentDistance = distance;
-            return new OpponentMoveResult(2, 10, 10 - distance, false);
+            int piece = opponentPieceIndex >= 0 ? opponentPieceIndex : 2;
+            return new OpponentMoveResult(piece, 10, 10 - distance, false);
         }
     }
 
@@ -158,6 +160,13 @@ public final class SurpriseStrategyCheck {
         expectInvalid(() -> engine.execute(null, 0, 1, 12, 52, -1, 0, stub),
                 "Null surprise plan accepted");
 
+        stub.hasOpponent = true;
+        SurpriseOutcome specificPieceOut = engine.execute(
+                engine.resolve(SurpriseEventType.MOVE_OPPONENT_BACK, context),
+                0, 1, 12, 52, 1, 3, 4, stub);
+        check(specificPieceOut.affectedPiece() == 3 && stub.lastOpponentDistance == 2,
+                "MoveOpponent strategy should forward chosen opponent piece index");
+        
         System.out.println("PASS - direct strategy execution for all 6 strategies");
         System.out.println("All surprise strategy checks passed.");
     }
