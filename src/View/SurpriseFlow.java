@@ -52,6 +52,7 @@ final class SurpriseFlow {
         SurpriseEventType type = controller.drawTypeForPiece(pieceIndex,
                 board.getActiveRouteSize(pieceIndex));
         int opponent = -1;
+        int opponentPiece = -1;
         int die = 0;
         if (type == SurpriseEventType.MOVE_OPPONENT_BACK) {
             List<Integer> players = controller.eligibleOpponents();
@@ -64,11 +65,25 @@ final class SurpriseFlow {
                         null, choices, choices[0]);
                 // גם בסגירת תיבת הבחירה ההפתעה חייבת להתבצע.
                 opponent = players.get(choice < 0 ? 0 : choice);
+                List<Integer> enemyPieces = controller.eligibleOpponentPieces(opponent);
+                if (enemyPieces.size() == 1) {
+                    opponentPiece = enemyPieces.get(0);
+                } else if (enemyPieces.size() > 1) {
+                    String[] pieceChoices = enemyPieces.stream()
+                            .map(p -> "Piece " + (p + 1))
+                            .toArray(String[]::new);
+                    int pieceChoice = JOptionPane.showOptionDialog(owner,
+                            "Choose which piece of " + names[opponent] + " to move backward:",
+                            "Surprise - Opponent Piece",
+                            JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                            null, pieceChoices, pieceChoices[0]);
+                    opponentPiece = enemyPieces.get(pieceChoice < 0 ? 0 : pieceChoice);
+                }
                 die = turns.rollStepDie();
             }
         }
         SurpriseResolution outcome = controller.applyType(type, pieceIndex,
-                board.getActiveRouteSize(pieceIndex), opponent, die);
+                board.getActiveRouteSize(pieceIndex), opponent, opponentPiece, die);
 
         SurpriseDialog dialog = new SurpriseDialog(owner,
                 outcome.getTitle(), heading(type), outcome.getDescription());
