@@ -1,5 +1,8 @@
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.concurrent.Callable;
+import javax.swing.JButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
@@ -8,6 +11,7 @@ import Controller.MovementController;
 import Enums.SquareType;
 import Enums.Stage;
 import Model.Game;
+import Model.Piece;
 import View.BoardPanel;
 import View.GameScreen;
 
@@ -18,6 +22,8 @@ import View.GameScreen;
  * Hard:   outer ring (arrow at step 65) -> middle ring (64, arrow at step 63) -> inner path (52).
  * Stopping on the arrow puts the piece on the first square of the next path;
  * each step that is left is then taken on the next path.
+ * SRS 3.2.5.3.3: when an opponent's Double Block stands on that first square, the piece cannot enter:
+ * it stops on its arrow, and goes through it with its next move once the block is gone.
  */
 public class ArrowPassThroughCheck {
 
@@ -225,6 +231,321 @@ public class ArrowPassThroughCheck {
                 SquareType.QUESTION, SquareType.SURPRISE);
     }
 
+    // ------------------------------------------------------------------ Double Block behind the arrow
+
+    /** Runs the task on the event thread; whatever it throws comes back as an AssertionError. */
+    private static void onEventThread(Callable<Object> task) throws Exception {
+        final Throwable[] error = {null};
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                task.call();
+            } catch (Throwable t) {
+                error[0] = t;
+            }
+        });
+        if (error[0] != null) {
+            Throwable cause = error[0] instanceof InvocationTargetException && error[0].getCause() != null
+                    ? error[0].getCause() : error[0];
+            throw new AssertionError(cause.getMessage(), cause);
+        }
+    }
+
+    private static void click(GameScreen view, int pieceIndex) throws Exception {
+        Method click = GameScreen.class.getDeclaredMethod("onBoardPieceClicked", int.class);
+        click.setAccessible(true);
+        click.invoke(view, pieceIndex);
+    }
+
+    private static boolean hasLegalMove(GameScreen view) throws Exception {
+        Method method = GameScreen.class.getDeclaredMethod("hasLegalMove");
+        method.setAccessible(true);
+        return (Boolean) method.invoke(view);
+    }
+
+    private static void stopClock(GameScreen view) throws Exception {
+        ((Timer) field(view, "gameTimer")).stop();
+    }
+
+    /**
+     * A screen with Green's piece 0 on the given step of its outer ring (or of its middle ring) and
+     * {@code pendingSteps} rolled. When {@code blockedPath} is "middle" or "inner", Red has a Double Block
+     * on the first square of that path. Returns {screen, game, board}.
+     */
+    private static Object[] arrowScene(String level, boolean startOnMiddle, int startStep,
+                                       int pendingSteps, String blockedPath) throws Exception {
+        final Object[] scene = new Object[3];
+        onEventThread(() -> {
+            GameScreen view = new GameScreen(TestPlayers.gameController(
+                    new String[]{"A", "B"}, new String[]{"Green", "Red"}, level), level);
+            GameController turns = (GameController) field(view, "turns");
+            Game game = (Game) field(turns, "game");
+            BoardPanel board = (BoardPanel) field(view, "board");
+            board.setActivePlayerColor("Green");
+            check(board.placeActivePieceOnStart(0), level + ": setup piece");
+            removeEventSquares(board);
+            game.selectPiece(0);
+            game.getSelectedPiece().setOnBoard(true);
+            if (startOnMiddle) {
+                check(board.showActivePieceInMiddlePath(0, startStep), level + ": setup middle path");
+                game.getSelectedPiece().setInMiddlePath(true);
+            } else {
+                board.animatePiece(0, startStep, startStep, null);
+            }
+            game.getSelectedPiece().setSteps(startStep);
+            if (blockedPath != null) {
+                TestPlayers.placeBlockAfterArrow(turns, game, 0, 1, 0, blockedPath);
+            }
+            game.setStage(Stage.MOVE);
+            game.setLastStepDie(5);
+            game.setPendingSteps(pendingSteps);
+            scene[0] = view;
+            scene[1] = game;
+            scene[2] = board;
+            return null;
+        });
+        return scene;
+    }
+
+    /** The path that Green's arrow leads to from the given path. */
+    private static String pathAfterArrow(String level, boolean startOnMiddle) {
+        return "Hard".equals(level) && !startOnMiddle ? "middle" : "inner";
+    }
+
+    // 5. Red's Double Block on the first square of the next path: the piece stops on its arrow
+    private static void testStopsOnArrow(String level, boolean startOnMiddle, int startStep,
+                                         int pendingSteps, int expectedStep) throws Exception {
+        String nextPath = pathAfterArrow(level, startOnMiddle);
+        String where = level + " " + (startOnMiddle ? "middle " : "outer ") + startStep + " + "
+                + pendingSteps + " with a block on the " + nextPath + " path";
+        Object[] scene = arrowScene(level, startOnMiddle, startStep, pendingSteps, nextPath);
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        BoardPanel board = (BoardPanel) scene[2];
+        onEventThread(() -> {
+            click(view, 0);
+            check(game.getStage() == Stage.BUSY, where + ": move in progress");
+            return null;
+        });
+        Thread.sleep(220L * (pendingSteps + 4) + 800);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            check(!piece.isInInnerPath() && piece.isInMiddlePath() == startOnMiddle,
+                    where + ": the piece must stay on its path");
+            check(piece.getSteps() == expectedStep,
+                    where + ": model step " + piece.getSteps() + " expected " + expectedStep);
+            check(game.getCurrentPlayer() == 1, where + ": turn passed");
+            board.setActivePlayerColor("Green");
+            check(!board.isActivePieceInInnerPath(0) && board.isActivePieceInMiddlePath(0) == startOnMiddle
+                    && board.getActivePieceStep() == expectedStep,
+                    where + ": board shows the same position as the model");
+            check(((String) field(view, "captureNote")).contains("stops on its arrow"),
+                    where + ": the player is told why the piece stopped");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where + " -> stops on the arrow, step " + expectedStep);
+    }
+
+    // 6. a piece that waits on its arrow cannot move while the block stands
+    private static void testWaitingPieceIsStuck(String level, boolean startOnMiddle, int arrowStep)
+            throws Exception {
+        String where = level + " " + (startOnMiddle ? "middle " : "outer ") + arrowStep
+                + " (on the arrow) with a block on the " + pathAfterArrow(level, startOnMiddle) + " path";
+        Object[] scene = arrowScene(level, startOnMiddle, arrowStep, 3,
+                pathAfterArrow(level, startOnMiddle));
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        onEventThread(() -> {
+            check(!hasLegalMove(view), where + ": the roll has no legal move");
+            click(view, 0);
+            return null;
+        });
+        Thread.sleep(500);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            check(piece.getSteps() == arrowStep && !piece.isInInnerPath()
+                    && piece.isInMiddlePath() == startOnMiddle, where + ": the piece must not move");
+            check(game.getStage() == Stage.MOVE && game.getCurrentPlayer() == 0,
+                    where + ": the click is refused, the turn does not pass");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where + " -> the piece cannot move");
+    }
+
+    // 7. another piece can make the whole move: the piece that would only reach its arrow may not move
+    private static void testOtherPieceMustMove() throws Exception {
+        Object[] scene = arrowScene("Medium", false, 54, 3, "inner");
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        BoardPanel board = (BoardPanel) scene[2];
+        onEventThread(() -> {
+            // a second piece of Green on the ring: 20 steps from its start
+            board.setActivePlayerColor("Green");
+            check(board.placeActivePieceOnStart(1), "setup second piece");
+            board.animatePiece(1, 20, 20, null);
+            Piece other = game.getPlayer(0).getPiece(1);
+            other.setOnBoard(true);
+            other.setSteps(20);
+            check(hasLegalMove(view), "the roll has a legal move");
+
+            click(view, 0);
+            check(game.getStage() == Stage.MOVE && game.getPlayer(0).getPiece(0).getSteps() == 54,
+                    "the piece that would stop on its arrow stays while another piece can move");
+            click(view, 1);
+            check(game.getStage() == Stage.BUSY, "the other piece moves");
+            return null;
+        });
+        Thread.sleep(220L * 7 + 800);
+        onEventThread(() -> {
+            check(game.getPlayer(0).getPiece(1).getSteps() == 23, "the other piece made the whole move");
+            check(game.getPlayer(0).getPiece(0).getSteps() == 54, "the first piece did not move");
+            check(game.getCurrentPlayer() == 1, "turn passed");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - Medium: another piece with a free move has to move instead");
+    }
+
+    // 8. a question answer leaves the piece exactly on its arrow
+    private static void testQuestionLandsOnArrow(boolean blockOnEntry) throws Exception {
+        String where = "Medium: a question leaves the piece on its arrow"
+                + (blockOnEntry ? ", Red's block on the inner path" : ", the inner path is free");
+        Object[] scene = arrowScene("Medium", false, 57, 0, blockOnEntry ? "inner" : null);
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        onEventThread(() -> {
+            game.setStage(Stage.BUSY);
+            Method finish = GameScreen.class.getDeclaredMethod("finishEventMovement", int.class);
+            finish.setAccessible(true);
+            finish.invoke(view, 0);
+            return null;
+        });
+        Thread.sleep(800);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            check(piece.isInInnerPath() == !blockOnEntry && piece.getSteps() == (blockOnEntry ? 57 : 0),
+                    where + ": the piece is on " + (piece.isInInnerPath() ? "the inner path" : "its arrow")
+                            + ", step " + piece.getSteps());
+            check(game.getCurrentPlayer() == 1, where + ": turn passed");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where);
+    }
+
+    // 9. Hard: a long move goes through the outer arrow and reaches the middle arrow, where Red's block
+    //    on the inner path keeps the piece
+    private static void testChainStopsOnMiddleArrow() throws Exception {
+        String where = "Hard outer 62 + 66 (outer arrow, then the middle arrow) with a block on the inner path";
+        Object[] scene = arrowScene("Hard", false, 62, 66, "inner");
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        BoardPanel board = (BoardPanel) scene[2];
+        onEventThread(() -> {
+            Method delay = BoardPanel.class.getDeclaredMethod("setStepDelay", int.class);
+            delay.setAccessible(true);
+            delay.invoke(board, 60);                  // 69 steps are walked, keep the test short
+            click(view, 0);
+            check(game.getStage() == Stage.BUSY, where + ": move in progress");
+            return null;
+        });
+        Thread.sleep(60L * (66 + 4) + 1800);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            check(piece.isInMiddlePath() && !piece.isInInnerPath() && piece.getSteps() == 63,
+                    where + ": the piece must stand on the middle arrow, it is on step " + piece.getSteps()
+                            + (piece.isInInnerPath() ? " of the inner path" : ""));
+            check(game.getCurrentPlayer() == 1, where + ": turn passed");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where + " -> stops on the middle arrow");
+    }
+
+    // 10. a piece that waited on its arrow goes through it with no command of its own. The Undo move
+    //     button must stay off: the last command of the game is a move of an earlier turn (of the
+    //     other player), and taking it back would throw away the turn that was just played
+    private static void testWaitingPieceCrossingCannotBeUndone() throws Exception {
+        String where = "Medium outer 57 (on the arrow) + 3, Red's block is gone";
+        Object[] scene = arrowScene("Medium", false, 57, 3, "inner");
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        GameController turns = (GameController) field(view, "turns");
+        onEventThread(() -> {
+            // Red's turn before: Red moves a piece of its block away (a real command, so the log has a
+            // move of the other player), and the block is gone
+            game.setCurrentPlayer(1);
+            game.setLastStepDie(2);
+            game.setPendingSteps(2);
+            game.setStage(Stage.MOVE);
+            int from = game.getPlayer(1).getPiece(1).getSteps();
+            check(turns.movePiece(1, from + 2, 52), where + ": Red's move runs");
+            check(turns.getActionLog().size() == 1, where + ": the log holds Red's move");
+            // Green's turn: the roll starts (the chance to undo ends), the waiting piece is chosen
+            game.setCurrentPlayer(0);
+            game.setLastStepDie(5);
+            game.setPendingSteps(3);
+            game.setStage(Stage.MOVE);
+            turns.forgetUndo();
+            click(view, 0);
+            check(game.getStage() == Stage.BUSY, where + ": move in progress");
+            return null;
+        });
+        Thread.sleep(220L * (3 + 4) + 800);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            check(piece.isInInnerPath() && piece.getSteps() == 3,
+                    where + ": the piece must be on the inner path, step 3");
+            check(game.getCurrentPlayer() == 1 && game.getStage() == Stage.ROLL, where + ": turn passed");
+            JButton undo = (JButton) field(field(view, "sidebar"), "undoButton");
+            boolean buttonOn = undo.isEnabled();
+            undo.doClick();                                        // what a player would do
+            boolean redTakenBack = game.getPlayer(1).getPiece(1).getSteps() != 15;
+            check(!buttonOn && !redTakenBack,
+                    where + ": a move with no command of its own cannot be taken back (Undo button on: "
+                            + buttonOn + ", the move of Red was taken back: " + redTakenBack + ")");
+            check(piece.isInInnerPath() && piece.getSteps() == 3 && game.getCurrentPlayer() == 1,
+                    where + ": nothing changed");
+            check(turns.getActionLog().size() == 1, where + ": the log has no Undo line");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where + " -> the move cannot be taken back");
+    }
+
+    // 11. a normal move through an arrow cannot be taken back either: only the move up to the arrow is
+    //     a command, the part on the new path is not (SCRUM H64: no undo after a move through an arrow)
+    private static void testCrossingCannotBeUndone() throws Exception {
+        String where = "Medium outer 54 + 6 (through the arrow, 3 steps on the inner path)";
+        Object[] scene = arrowScene("Medium", false, 54, 6, null);
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        GameController turns = (GameController) field(view, "turns");
+        onEventThread(() -> {
+            click(view, 0);
+            check(game.getStage() == Stage.BUSY, where + ": move in progress");
+            return null;
+        });
+        Thread.sleep(220L * (6 + 4) + 800);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            check(piece.isInInnerPath() && piece.getSteps() == 3,
+                    where + ": the piece must be on the inner path, step 3");
+            check(game.getCurrentPlayer() == 1 && game.getStage() == Stage.ROLL, where + ": turn passed");
+            JButton undo = (JButton) field(field(view, "sidebar"), "undoButton");
+            check(!undo.isEnabled() && !turns.canUndoLastMove(),
+                    where + ": the Undo move button must stay off");
+            undo.doClick();
+            check(piece.isInInnerPath() && piece.getSteps() == 3 && game.getCurrentPlayer() == 1,
+                    where + ": nothing changed");
+            check(turns.getActionLog().size() == 1, where + ": the log has no Undo line");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where + " -> the move cannot be taken back");
+    }
+
     public static void main(String[] args) throws Exception {
         testControllerRule();
         testLegalMoveReachesArrow();
@@ -241,6 +562,27 @@ public class ArrowPassThroughCheck {
         testScreen("Hard", false, 62, 30, "middle", 27);
         // Hard: from the middle ring, step 60, 5 steps -> middle arrow at 63, 2 left -> inner step 2
         testScreen("Hard", true, 60, 5, "inner", 2);
+
+        // a piece that stands on its arrow (it waited there) uses the arrow with its next move
+        testScreen("Medium", false, 57, 3, "inner", 3);
+        testScreen("Hard", false, 65, 3, "middle", 3);
+        testScreen("Hard", true, 63, 2, "inner", 2);
+
+        // SRS 3.2.5.3.3: an opponent's Double Block on the first square of the next path cannot be
+        // entered, so the piece stops on its arrow (the square before the block) and waits there
+        testStopsOnArrow("Medium", false, 54, 3, 57);     // lands on the arrow
+        testStopsOnArrow("Medium", false, 54, 6, 57);     // would pass the arrow
+        testStopsOnArrow("Hard", false, 63, 5, 65);       // outer arrow, block on the middle path
+        testStopsOnArrow("Hard", true, 60, 5, 63);        // middle arrow, block on the inner path
+        testWaitingPieceIsStuck("Medium", false, 57);
+        testWaitingPieceIsStuck("Hard", false, 65);
+        testWaitingPieceIsStuck("Hard", true, 63);
+        testOtherPieceMustMove();
+        testQuestionLandsOnArrow(true);
+        testQuestionLandsOnArrow(false);
+        testChainStopsOnMiddleArrow();
+        testWaitingPieceCrossingCannotBeUndone();
+        testCrossingCannotBeUndone();
         System.out.println("All arrow pass-through checks passed.");
     }
 }

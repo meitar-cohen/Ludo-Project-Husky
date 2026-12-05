@@ -216,6 +216,9 @@ public final class UndoMoveCheck {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 GameController turns = (GameController) field(view2, "turns");
+                // the star squares are placed at random: take them away, otherwise A can land on a
+                // protected square, where no capture is possible, and the setup finds no target
+                turns.removeSpecialSquares(SquareType.STAR);
                 Piece victim = game2[0].getPlayer(1).getPiece(0);
                 victim.setOnBoard(true);
                 game2[0].setPiecesInCastle(1, 3);

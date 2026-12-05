@@ -143,6 +143,29 @@ public final class SurpriseControllerIntegrationCheck {
         assertThat(noTarget.getTitle().contains("NO TARGET"),
                 "No-opponent edge case not handled");
         System.out.println("PASS - no opponent on the board");
+        
+        // SRS 3.2.7.3.1 - בחירת כלי ספציפי של היריב כשיש לו יותר מכלי אחד על הלוח
+        Setup multiPiece = new Setup();
+        multiPiece.game.getPlayer(1).getPiece(0).setOnBoard(true);
+        multiPiece.game.getPlayer(1).getPiece(0).setSteps(12);
+        multiPiece.game.getPlayer(1).getPiece(2).setOnBoard(true);
+        multiPiece.game.getPlayer(1).getPiece(2).setSteps(15);
+        assertThat(multiPiece.surprises.eligibleOpponentPieces(1).equals(java.util.List.of(0, 2)),
+                "Eligible opponent pieces should list all on-board pieces");
+        SurpriseResolution chosenResult = multiPiece.surprises.applyType(
+                SurpriseEventType.MOVE_OPPONENT_BACK, 0, 52, 1, 2, 4);
+        assertThat(multiPiece.game.getPlayer(1).getPiece(0).getSteps() == 12
+                && multiPiece.game.getPlayer(1).getPiece(2).getSteps() == 13
+                && chosenResult.getAffectedPiece() == 2,
+                "Chosen opponent piece (index 2) should move back while piece 0 stays");
+        boolean rejectedInvalidPiece = false;
+        try {
+            multiPiece.surprises.applyType(SurpriseEventType.MOVE_OPPONENT_BACK, 0, 52, 1, 1, 4);
+        } catch (IllegalArgumentException expected) {
+            rejectedInvalidPiece = true;
+        }
+        assertThat(rejectedInvalidPiece, "Off-board opponent piece must be rejected");
+        System.out.println("PASS - specific opponent piece selection");
         checkViewFacingApi();
         System.out.println("All surprise controller integration checks passed.");
     }

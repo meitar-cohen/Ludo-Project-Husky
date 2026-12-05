@@ -10,7 +10,14 @@ public interface SurpriseStrategy {
 
     SurprisePlan createPlan(SurpriseContext context);
 
-    SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
+    default SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
             int startStep, int routeSize, int opponentIndex, int normalDie,
-            SurpriseActionHandler actions);
+            SurpriseActionHandler actions) {
+        return execute(plan, actor, pieceIndex, startStep, routeSize,
+                opponentIndex, -1, normalDie, actions);
+    }
+
+    SurpriseOutcome execute(SurprisePlan plan, int actor, int pieceIndex,
+            int startStep, int routeSize, int opponentIndex, int opponentPieceIndex,
+            int normalDie, SurpriseActionHandler actions);
 }
