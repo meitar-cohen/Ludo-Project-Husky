@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import javax.swing.SwingUtilities;
 
 import Controller.GameController;
@@ -105,6 +106,58 @@ public final class CaptureKickCheck {
         check(late.isEmpty(), "a listener that was removed is not told");
         System.out.println("PASS - no news without a capture, and listeners can leave");
 
+        // --- painting during the kick changes the picture. The test sets the animation clock of this board
+        // itself, so the pictures are taken at fixed moments of the kick: a slow or busy machine only makes the
+        // test take longer, it cannot change what is compared. The board listens only to its own controller
+        // (Setup makes a separate one, not the Singleton), the kick starts on purpose with a real capture, and
+        // at the end the board stops listening.
+        Setup frames = new Setup();
+        BoardPanel frameBoard = new BoardPanel(frames.controller);   // it places the special squares first
+        frames.meet();
+        frameBoard.setSize(700, 700);
+        Method setKickClock;
+        try {
+            setKickClock = BoardPanel.class.getDeclaredMethod("setKickClock", LongSupplier.class);
+        } catch (NoSuchMethodException e) {
+            throw new AssertionError("BoardPanel.setKickClock(LongSupplier) was not found: the picture check needs it"
+                    + " to set the clock of the kick animation", e);
+        }
+        setKickClock.setAccessible(true);
+        long[] clock = {0};
+        setKickClock.invoke(frameBoard, (LongSupplier) () -> clock[0]);
+        boolean[] frameKick = new boolean[1];
+        SwingUtilities.invokeAndWait(() -> frameKick[0] =
+                frameBoard.resolveCapture(0, 0, null) != null && frameBoard.isKickPlaying());
+        check(frameKick[0], "the capture on the picture board starts its kick");
+        Set<Integer> pictures = new HashSet<>();
+        try {
+            for (double second : new double[]{0.0, 0.25, 0.5, 0.9, 1.4, 1.8}) {
+                clock[0] = (long) (second * 1e9);
+                BufferedImage image = new BufferedImage(700, 700, BufferedImage.TYPE_INT_ARGB);
+                SwingUtilities.invokeAndWait(() -> {
+                    Graphics2D g2 = image.createGraphics();
+                    frameBoard.paint(g2);
+                    g2.dispose();
+                });
+                pictures.add(java.util.Arrays.hashCode(image.getRGB(0, 0, 700, 700, null, 0, 700)));
+            }
+        } finally {
+            // the clock runs out, so the kick ends by itself, also when a picture could not be taken:
+            // a kick that never ends would keep the program alive after a failed check
+            clock[0] = (long) ((BoardPanel.kickDurationSeconds() + 1) * 1e9);
+        }
+        boolean[] over = new boolean[1];
+        for (int waited = 0; !over[0] && waited < 5000; waited += 20) {
+            SwingUtilities.invokeAndWait(() -> over[0] = !frameBoard.isKickPlaying());
+            if (!over[0]) {
+                Thread.sleep(20);
+            }
+        }
+        frameBoard.removeObservers();    // from here on this board listens to nobody
+        check(over[0], "the kick of the picture board ends when its clock runs out");
+        check(pictures.size() >= 5, "the picture changes while the kick plays (" + pictures.size() + " different of 6)");
+        System.out.println("PASS - painting during the kick changes the picture: " + pictures.size() + " of 6 moments differ");
+
         // --- the board plays the kick, and the game goes on only after it
         Setup g = new Setup();
         BoardPanel board = new BoardPanel(g.controller);       // it places the special squares first
@@ -124,19 +177,6 @@ public final class CaptureKickCheck {
         check(board.isKickPlaying(), "the kick is playing");
         check(finished.getCount() == 1, "the game does not go on at once");
 
-        // painting during the kick works and changes the picture
-        Set<Integer> pictures = new HashSet<>();
-        for (int i = 0; i < 6 && finished.getCount() > 0; i++) {
-            BufferedImage image = new BufferedImage(700, 700, BufferedImage.TYPE_INT_ARGB);
-            SwingUtilities.invokeAndWait(() -> {
-                Graphics2D g2 = image.createGraphics();
-                board.paint(g2);
-                g2.dispose();
-            });
-            pictures.add(java.util.Arrays.hashCode(image.getRGB(0, 0, 700, 700, null, 0, 700)));
-            Thread.sleep(260);
-        }
-        check(pictures.size() >= 4, "the picture changes while the kick plays (" + pictures.size() + " different)");
         check(finished.await(5, TimeUnit.SECONDS), "the kick ends and the game goes on");
         double seconds = (endedAt[0] - startedAt[0]) / 1e9;
         check(seconds >= BoardPanel.kickDurationSeconds() - 0.1 && seconds < BoardPanel.kickDurationSeconds() + 1.0,
