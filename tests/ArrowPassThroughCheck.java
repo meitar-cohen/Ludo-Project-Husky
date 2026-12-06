@@ -416,9 +416,9 @@ public class ArrowPassThroughCheck {
         Game game = (Game) scene[1];
         onEventThread(() -> {
             game.setStage(Stage.BUSY);
-            Method finish = GameScreen.class.getDeclaredMethod("finishEventMovement", int.class);
+            Method finish = GameScreen.class.getDeclaredMethod("finishEventMovement", int.class, int.class);
             finish.setAccessible(true);
-            finish.invoke(view, 0);
+            finish.invoke(view, 0, 0);
             return null;
         });
         Thread.sleep(800);
@@ -432,6 +432,48 @@ public class ArrowPassThroughCheck {
             return null;
         });
         System.out.println("PASS - " + where);
+    }
+
+    // 8b. the move after a question answer goes over the piece's arrow, like a normal move:
+    //     a correct answer that passes the arrow takes the piece to the next path with the steps
+    //     that are left; a wrong answer moves back and never uses an arrow
+    private static void testQuestionPassesArrow(String level, int startStep, String questionLevel,
+                                                boolean correct, String blockedPath,
+                                                String expectedPath, int expectedStep) throws Exception {
+        String where = level + " outer " + startStep + ", " + questionLevel + " question answered "
+                + (correct ? "correctly" : "wrongly")
+                + (blockedPath != null ? ", Red's block on the " + blockedPath + " path" : "");
+        Object[] scene = arrowScene(level, false, startStep, 0, blockedPath);
+        GameScreen view = (GameScreen) scene[0];
+        Game game = (Game) scene[1];
+        BoardPanel board = (BoardPanel) scene[2];
+        onEventThread(() -> {
+            game.setStage(Stage.BUSY);
+            ((GameController) field(view, "turns")).selectQuestion(questionLevel);
+            Method move = GameScreen.class.getDeclaredMethod("moveAfterAnswer", int.class, boolean.class);
+            move.setAccessible(true);
+            move.invoke(view, 0, correct);
+            return null;
+        });
+        Thread.sleep(220L * (3 + 4) + 800);
+        onEventThread(() -> {
+            Piece piece = game.getPlayer(0).getPiece(0);
+            boolean inner = "inner".equals(expectedPath);
+            boolean middle = "middle".equals(expectedPath);
+            check(piece.isInInnerPath() == inner && piece.isInMiddlePath() == middle
+                            && piece.getSteps() == expectedStep,
+                    where + ": expected step " + expectedStep + " of the " + expectedPath + " path, the piece is on step "
+                            + piece.getSteps() + " of the " + (piece.isInInnerPath() ? "inner"
+                            : piece.isInMiddlePath() ? "middle" : "outer") + " path");
+            check(game.getCurrentPlayer() == 1, where + ": turn passed");
+            board.setActivePlayerColor("Green");
+            check(board.isActivePieceInInnerPath(0) == inner && board.isActivePieceInMiddlePath(0) == middle
+                            && board.getActivePieceStep() == expectedStep,
+                    where + ": board shows the same position as the model");
+            stopClock(view);
+            return null;
+        });
+        System.out.println("PASS - " + where + " -> " + expectedPath + " step " + expectedStep);
     }
 
     // 9. Hard: a long move goes through the outer arrow and reaches the middle arrow, where Red's block
@@ -580,6 +622,20 @@ public class ArrowPassThroughCheck {
         testOtherPieceMustMove();
         testQuestionLandsOnArrow(true);
         testQuestionLandsOnArrow(false);
+        // Medium arrow at outer step 57: from 55 a Hard question (3 squares) passes it, 1 step is left
+        testQuestionPassesArrow("Medium", 55, "Hard", true, null, "inner", 1);
+        // from 56 a Medium question (2 squares) passes it, 1 step is left
+        testQuestionPassesArrow("Medium", 56, "Medium", true, null, "inner", 1);
+        // from 54 a Hard question stops exactly on the arrow -> first square of the inner path
+        testQuestionPassesArrow("Medium", 54, "Hard", true, null, "inner", 0);
+        // Red's block on the first square of the inner path: the piece stops on its arrow and waits
+        testQuestionPassesArrow("Medium", 55, "Hard", true, "inner", "outer", 57);
+        // a wrong answer moves back and does not use the arrow
+        testQuestionPassesArrow("Medium", 58, "Hard", false, null, "outer", 55);
+        // Hard outer arrow at step 65: from 63 a Hard question passes it -> middle path step 1
+        testQuestionPassesArrow("Hard", 63, "Hard", true, null, "middle", 1);
+        // a question that does not reach the arrow stays on the outer path
+        testQuestionPassesArrow("Medium", 50, "Hard", true, null, "outer", 53);
         testChainStopsOnMiddleArrow();
         testWaitingPieceCrossingCannotBeUndone();
         testCrossingCannotBeUndone();
