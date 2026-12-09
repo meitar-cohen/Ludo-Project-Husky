@@ -32,6 +32,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     private final BoardPanel board;
     private final JLabel timerLabel;
+    private final JButton fullscreenButton;
     private final GameSidebarPanel sidebar;
 
     private Timer gameTimer;
@@ -110,6 +111,16 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         timerLabel.setFont(new Font("Segoe UI", Font.BOLD, 17));
         timerLabel.setForeground(Color.WHITE);
         headerBadges.add(timerLabel);
+        fullscreenButton = new JButton("Full Screen");
+        fullscreenButton.setName("fullscreenButton");
+        fullscreenButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        fullscreenButton.setBackground(new Color(84, 83, 168));
+        fullscreenButton.setForeground(Color.WHITE);
+        fullscreenButton.setFocusPainted(false);
+        fullscreenButton.setBorder(new EmptyBorder(4, 10, 4, 10));
+        fullscreenButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        fullscreenButton.addActionListener(e -> toggleFullScreen());
+        headerBadges.add(fullscreenButton);
         header.add(headerBadges, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         registerKeyboardAction(
@@ -808,39 +819,35 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         cleanupObservers();
         JFrame frame = (JFrame) SwingUtilities.getWindowAncestor(this);
         if (frame != null) {
-            // SRS 3.2.8.3.1 - the end screen shows the players by final place
             if (threeD) {
-                // the 3D version ends with the winners on a podium, in the world of the game
-                frame.setContentPane(new PodiumPanel(
+                switchContentPane(frame, new PodiumPanel(
                         turns.getRankingNames(), turns.getRankingColors(),
-                        difficulty, turns.getElapsedTime(), historyNote, theme));
-                frame.setSize(1150, 800);
+                        difficulty, turns.getElapsedTime(), historyNote, theme), 1150, 800);
             } else {
-                frame.setContentPane(new EndGameScreen(
+                switchContentPane(frame, new EndGameScreen(
                         turns.getRankingNames(), turns.getRankingColors(),
-                        difficulty, turns.getElapsedTime(), historyNote));
-                frame.setSize(700, 600);
+                        difficulty, turns.getElapsedTime(), historyNote), 700, 600);
             }
-            frame.setLocationRelativeTo(null);
-            frame.revalidate();
-            frame.repaint();
         }
     }
 
-	private void backToMenu() {
-	    if (!GameDialogs.confirmLeave(this)) {
-	        return;
-	    }
-	    gameTimer.stop();
-	    stopBoard3D();
-	    cleanupObservers();
-	    Window w =SwingUtilities.getWindowAncestor(this);
-	    new MainMenuScreen().setVisible(true);
-	    if (w != null) {
-	        w.dispose();
-	    }
-	}
-
+    private void backToMenu() {
+        if (!GameDialogs.confirmLeave(this)) {
+            return;
+        }
+        gameTimer.stop();
+        stopBoard3D();
+        cleanupObservers();
+        Window w = SwingUtilities.getWindowAncestor(this);
+        MainMenuScreen menu = new MainMenuScreen();
+        applyWindowState(w, menu);
+        menu.setVisible(true);
+        if (w != null) {
+            w.dispose();
+        }
+    }
+    
+    
     // ------------------------------------------------------------------
     // UI helpers
     // ------------------------------------------------------------------
@@ -896,7 +903,96 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     void showQuickRules() {
         createQuickRulesDialog().setVisible(true);
     }
+    
+    private java.awt.event.WindowStateListener windowStateListener;
 
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (window instanceof JFrame) {
+            JFrame frame = (JFrame) window;
+            frame.setResizable(true);
+            boolean isMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+            fullscreenButton.setText(isMaximized ? "Exit Full Screen" : "Full Screen");
+            if (windowStateListener == null) {
+                windowStateListener = e -> {
+                    boolean nowMax = (e.getNewState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+                    boolean wasMax = (e.getOldState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+                    boolean minimized = (e.getNewState() & JFrame.ICONIFIED) == JFrame.ICONIFIED;
+                    fullscreenButton.setText(nowMax ? "Exit Full Screen" : "Full Screen");
+                    if (wasMax && !nowMax && !minimized) {
+                        SwingUtilities.invokeLater(() -> {
+                            frame.setSize(1150, 800);
+                            frame.setLocationRelativeTo(null);
+                        });
+                    }
+                };
+                frame.addWindowStateListener(windowStateListener);
+            }
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (window instanceof JFrame && windowStateListener != null) {
+            ((JFrame) window).removeWindowStateListener(windowStateListener);
+            windowStateListener = null;
+        }
+        super.removeNotify();
+    }
+
+    static void applyWindowState(Window previous, JFrame next) {
+        if (next == null) {
+            return;
+        }
+        next.setResizable(true);
+        boolean wasMaximized = previous instanceof JFrame
+                && (((JFrame) previous).getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        if (wasMaximized) {
+            next.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        }
+    }
+
+    static void switchContentPane(JFrame frame, Container content, int defaultW, int defaultH) {
+        if (frame == null) {
+            return;
+        }
+        boolean wasMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        frame.setResizable(true);
+        frame.setContentPane(content);
+        if (wasMaximized) {
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        } else {
+            frame.setSize(defaultW, defaultH);
+            frame.setLocationRelativeTo(null);
+        }
+        frame.revalidate();
+        frame.repaint();
+    }
+
+    private void toggleFullScreen() {
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (!(window instanceof JFrame)) {
+            return;
+        }
+        JFrame frame = (JFrame) window;
+        frame.setResizable(true);
+        boolean isMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        if (isMaximized) {
+            frame.setExtendedState(JFrame.NORMAL);
+            fullscreenButton.setText("Full Screen");
+            SwingUtilities.invokeLater(() -> {
+                frame.setSize(1150, 800);
+                frame.setLocationRelativeTo(null);
+            });
+        } else {
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            fullscreenButton.setText("Exit Full Screen");
+        }
+    }
+    
     QuickRulesDialog createQuickRulesDialog() {
         return new QuickRulesDialog(SwingUtilities.getWindowAncestor(this), this.difficulty);
     }
@@ -1037,7 +1133,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     }
 
     static class ActionButton extends JButton {
-        private final Color color;
+        private Color color;
         private boolean hovered;
         ActionButton(String text, Color color) {
             super(text);
@@ -1054,6 +1150,12 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
             });
         }
+        void setButtonColor(Color newColor) {
+            if (newColor != null) {
+                this.color = newColor;
+                repaint();
+            }
+        }
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             quality(g);
@@ -1065,7 +1167,6 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             super.paintComponent(graphics);
         }
     }
-
     private void startTimer() {
         // SRS 3.2.1.3.3 - the game clock is kept by the model; the view only shows it.
         // It shows 00:00:00 until the first roll and then counts the game time.
