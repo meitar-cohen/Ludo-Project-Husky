@@ -119,10 +119,12 @@ public final class TestRunner {
                 copyTree(production, isolated.resolve("bin"));
                 copyTree(tests, isolated.resolve("bin-test"));
                 copyTree(project.resolve("data"), isolated.resolve("data"));
-                Path icon = project.resolve("resources/app-icon.png");
-                if (Files.isRegularFile(icon)) {
-                    Files.createDirectories(isolated.resolve("resources"));
-                    Files.copy(icon, isolated.resolve("resources/app-icon.png"));
+                Files.createDirectories(isolated.resolve("resources"));
+                for (String resource : new String[]{"app-icon.png", "admin-auth.properties"}) {
+                    Path sourceResource = project.resolve("resources").resolve(resource);
+                    if (Files.isRegularFile(sourceResource)) {
+                        Files.copy(sourceResource, isolated.resolve("resources").resolve(resource));
+                    }
                 }
                 Path home = Files.createDirectory(isolated.resolve("home"));
                 String javaExecutable = Path.of(System.getProperty("java.home"), "bin",
