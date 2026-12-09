@@ -32,6 +32,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     private final BoardPanel board;
     private final JLabel timerLabel;
+    private final JButton fullscreenButton;
+    private final JButton soundButton;
     private final GameSidebarPanel sidebar;
 
     private Timer gameTimer;
@@ -110,8 +112,32 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         timerLabel.setFont(new Font("Segoe UI", Font.BOLD, 17));
         timerLabel.setForeground(Color.WHITE);
         headerBadges.add(timerLabel);
+        fullscreenButton = new JButton("Full Screen");
+        fullscreenButton.setName("fullscreenButton");
+        fullscreenButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        fullscreenButton.setBackground(new Color(84, 83, 168));
+        fullscreenButton.setForeground(Color.WHITE);
+        fullscreenButton.setFocusPainted(false);
+        fullscreenButton.setBorder(new EmptyBorder(4, 10, 4, 10));
+        fullscreenButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        fullscreenButton.addActionListener(e -> toggleFullScreen());
+        headerBadges.add(fullscreenButton);
+        soundButton = new JButton(GameSound.isMuted() ? "Sound: OFF" : "Sound: ON");
+        soundButton.setName("soundButton");
+        soundButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        soundButton.setBackground(GameSound.isMuted() ? new Color(110, 122, 150) : new Color(84, 83, 168));
+        soundButton.setForeground(Color.WHITE);
+        soundButton.setFocusPainted(false);
+        soundButton.setBorder(new EmptyBorder(4, 10, 4, 10));
+        soundButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        soundButton.addActionListener(e -> toggleSound());
+        headerBadges.add(soundButton);
         header.add(headerBadges, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
+        registerKeyboardAction(
+                e -> showQuickRules(),
+                KeyStroke.getKeyStroke("F1"),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
         // Main two-column layout.
         JPanel arena = new JPanel(new BorderLayout(16, 0));
         arena.setOpaque(false);
@@ -125,17 +151,19 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         boardTitle.setForeground(INK);
         boardTitle.setFont(new Font("Segoe UI", Font.BOLD, 13));
         boardCaption.add(boardTitle, BorderLayout.WEST);
-        // Keep the legend available without using space in the sidebar.
-        JButton legendButton = new JButton("Board legend");
-        legendButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        legendButton.setForeground(PRIMARY);
-        legendButton.setContentAreaFilled(false);
-        legendButton.setBorderPainted(false);
-        legendButton.setFocusPainted(false);
-        legendButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        legendButton.addActionListener(e -> JOptionPane.showMessageDialog(
-            this, createLegend(), "Board legend", JOptionPane.PLAIN_MESSAGE));
-        boardCaption.add(legendButton, BorderLayout.EAST);
+        JButton quickRulesButton = new JButton("Quick Rules", questionBadgeIcon());
+        quickRulesButton.setName("quickRulesButton");
+        quickRulesButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        quickRulesButton.setForeground(PRIMARY);
+        quickRulesButton.setIconTextGap(6);
+        quickRulesButton.setContentAreaFilled(false);
+        quickRulesButton.setBorderPainted(false);
+        quickRulesButton.setFocusPainted(false);
+        quickRulesButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        quickRulesButton.setToolTipText("Quick Rules, Symbols & Boost Formula (F1)");
+        quickRulesButton.getAccessibleContext().setAccessibleName("Quick Rules");
+        quickRulesButton.addActionListener(e -> showQuickRules());
+        boardCaption.add(quickRulesButton, BorderLayout.EAST);
         boardCard.add(boardCaption, BorderLayout.NORTH);
         board = new BoardPanel(turns);
         board.setOpaque(false);
@@ -212,6 +240,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int boostDie = turnController.rollBoostDie();
         sidebar.setFormula(" ");
         sidebar.setRollButton(false, "Rolling...");
+        GameSound.playDiceRoll();
         sidebar.animateDice(stepDie, boostDie, () -> finishRoll(stepDie, boostDie));
     }
 
@@ -362,6 +391,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             throw new IllegalStateException(
                     "Castle state is out of sync");
         }
+        GameSound.playStep();
         board.clearHighlight();
         setStatus(
                 "Piece on start! You earned another turn. Click Roll Dice.");
@@ -386,6 +416,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             return;
         }
         if (turns.finishPiece(pieceIndex, routeSize)) {
+            GameSound.playGoal();
             board.clearHighlight();
             String player = turns.getCurrentPlayerName();
             int finished = board.getActiveFinishedPieceCount();
@@ -405,6 +436,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             return;
         }
         if (turns.enterHomePath(pieceIndex, routeSize)) {
+            GameSound.playStep();
             board.clearHighlight();
             setStatus("Piece entered the home path!");
             endTurnOrExtraTurn();
@@ -416,6 +448,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int arrowStep = pieces.findArrowOnMove(
                 pieceIndex, board.getOwnArrowStep(pieceIndex));
         if (arrowStep >= 0) {
+            GameSound.playSteps(Math.max(1, arrowStep - pieces.getPieceStep(pieceIndex)), threeD ? 190 : 170);
             moveThroughArrow(pieceIndex, arrowStep, routeSize);
             return;
         }
@@ -429,6 +462,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             setStatus("The selected move is not legal.");
             return;
         }
+        GameSound.playSteps(Math.abs(targetStep - startStep), threeD ? 190 : 170);
         board.animatePiece(
                 pieceIndex,
                 startStep,
@@ -485,6 +519,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             setStatus("The selected move is not legal.");
             return true;
         }
+        GameSound.playSteps(Math.abs(reach - firstStep), threeD ? 190 : 170);
         board.animatePiece(pieceIndex, firstStep, reach,
                 () -> finishPieceMovement(pieceIndex));
         return true;
@@ -553,9 +588,11 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         }
         setStatus("Matching arrow! Piece moved to " + pathName + ".");
         if (toNextArrow) {
+            GameSound.playSteps(Math.max(1, nextArrow), threeD ? 190 : 170);
             board.animatePiece(pieceIndex, 0, nextArrow,
                     () -> crossArrow(pieceIndex, remaining - nextArrow, afterQuestion));
         } else {
+            GameSound.playSteps(Math.max(1, target), threeD ? 190 : 170);
             board.animatePiece(pieceIndex, 0, target, afterQuestion
                     ? () -> captureThen(pieceIndex, this::endTurnOrExtraTurn)
                     : () -> finishPieceMovement(pieceIndex));
@@ -594,6 +631,11 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             showSurprise(pieceIndex);
             return;
         }
+        Point pos = turns.getPieceBoardPosition(turns.getCurrentPlayerIndex(), pieceIndex);
+        SquareType squareType = pos != null ? turns.getSpecialSquareType(pos) : null;
+        if (squareType == SquareType.STAR || squareType == SquareType.START) {
+            GameSound.playShield();
+        }
         setStatus("Moved "
                 + pieces.getMoveStepsForSelectedPiece()
                 + " squares.");
@@ -624,7 +666,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 	    // בחירת שאלה אקראית מהמאגר ברמה המתאימה
 	    turns.selectQuestion(questionDifficulty);
 	
-	    // פתיחת חלון השאלה הקיים
+	 // פתיחת חלון השאלה הקיים
+	    GameSound.playQuestion();
 	    Window owner = SwingUtilities.getWindowAncestor(this);
 	    QuestionDialog dialog = new QuestionDialog(owner, turns);
 	    dialog.setVisible(true);
@@ -664,7 +707,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int stepsAfterArrow = reachesArrow && targetStep == arrowStep
                 ? questionSteps - (arrowStep - startStep) : 0;
 
-        // עדכון ההודעה בהתאם לתוצאת התנועה
+     // עדכון ההודעה בהתאם לתוצאת התנועה
         if (targetStep == startStep) {
             setStatus("Question answered. Piece stays in place at route boundary.");
         } else if (!correct) {
@@ -681,6 +724,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             throw new IllegalStateException(
                     "Question movement is not legal");
         }
+        if (targetStep != startStep) {
+            GameSound.playSteps(Math.abs(targetStep - startStep), threeD ? 190 : 170);
+        }
         board.animatePiece(
                 pieceIndex,
                 startStep,
@@ -689,7 +735,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         );
     }
 
-	private void showSurprise(int pieceIndex) {
+    private void showSurprise(int pieceIndex) {
+	    GameSound.playSurprise();
 	    new SurpriseFlow(
 	            turns,
 	            turnController,
@@ -787,6 +834,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         }
         gameOverHandled = true;
         turns.stopGameClock();
+        GameSound.playWin();
         String error = turns.saveFinishedGame(history);
         if (error != null) {
             historyNote = error;
@@ -802,39 +850,35 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         cleanupObservers();
         JFrame frame = (JFrame) SwingUtilities.getWindowAncestor(this);
         if (frame != null) {
-            // SRS 3.2.8.3.1 - the end screen shows the players by final place
             if (threeD) {
-                // the 3D version ends with the winners on a podium, in the world of the game
-                frame.setContentPane(new PodiumPanel(
+                switchContentPane(frame, new PodiumPanel(
                         turns.getRankingNames(), turns.getRankingColors(),
-                        difficulty, turns.getElapsedTime(), historyNote, theme));
-                frame.setSize(1150, 800);
+                        difficulty, turns.getElapsedTime(), historyNote, theme), 1150, 800);
             } else {
-                frame.setContentPane(new EndGameScreen(
+                switchContentPane(frame, new EndGameScreen(
                         turns.getRankingNames(), turns.getRankingColors(),
-                        difficulty, turns.getElapsedTime(), historyNote));
-                frame.setSize(700, 600);
+                        difficulty, turns.getElapsedTime(), historyNote), 700, 600);
             }
-            frame.setLocationRelativeTo(null);
-            frame.revalidate();
-            frame.repaint();
         }
     }
 
-	private void backToMenu() {
-	    if (!GameDialogs.confirmLeave(this)) {
-	        return;
-	    }
-	    gameTimer.stop();
-	    stopBoard3D();
-	    cleanupObservers();
-	    Window w =SwingUtilities.getWindowAncestor(this);
-	    new MainMenuScreen().setVisible(true);
-	    if (w != null) {
-	        w.dispose();
-	    }
-	}
-
+    private void backToMenu() {
+        if (!GameDialogs.confirmLeave(this)) {
+            return;
+        }
+        gameTimer.stop();
+        stopBoard3D();
+        cleanupObservers();
+        Window w = SwingUtilities.getWindowAncestor(this);
+        MainMenuScreen menu = new MainMenuScreen();
+        applyWindowState(w, menu);
+        menu.setVisible(true);
+        if (w != null) {
+            w.dispose();
+        }
+    }
+    
+    
     // ------------------------------------------------------------------
     // UI helpers
     // ------------------------------------------------------------------
@@ -851,6 +895,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             next.run();                  // nothing was captured, the game just goes on
             return;
         }
+        GameSound.playCapture();
         captureNote += message;          // `next` runs when the kick animation is over
         setStatus("");
     }
@@ -884,72 +929,115 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     }
 
     /**
-     * SRS 3.2.2.3.4 -
-     * Creates a visual legend for the board square colors
-     * and symbols displayed to the user.
+     * SRS 3.2.2.3.4 - opens the unified Quick Rules & Board Legend dialog
+     * (symbols, special squares, and Boost/UltraBoost formula).
      */
-    private JPanel createLegend() {
-        JPanel legend = new JPanel();
-        legend.setLayout(new BoxLayout(legend, BoxLayout.Y_AXIS));
-        legend.setOpaque(false);
-        legend.setBorder(new EmptyBorder(4, 6, 4, 6));
-        JLabel title = new JLabel("Board legend");
-        title.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        title.setForeground(INK);
-        legend.add(leftAligned(title));
-        legend.add(Box.createVerticalStrut(10));
-        legend.add(legendSection("PROTECTED - a piece here cannot be captured"));
-        legend.add(legendRow(SquareType.STAR, null,
-                "Protection square", "Star - pieces of different players can share it"));
-        legend.add(legendRow(SquareType.START, BoardPanel.BLUE,
-                "Start square", "Marked #, in the colour of its player"));
-        legend.add(legendRow(SquareType.ARROW, BoardPanel.GREEN,
-                "Arrow square", "In the colour of its player - cannot be captured"));
-        if (!"Easy".equals(difficulty)) {
-            legend.add(legendRow(SquareType.SURPRISE, BoardPanel.SURPRISE,
-                    "Surprise square", "Marked !, triggers a random event"));
+    void showQuickRules() {
+        createQuickRulesDialog().setVisible(true);
+    }
+    
+    private java.awt.event.WindowStateListener windowStateListener;
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (window instanceof JFrame) {
+            JFrame frame = (JFrame) window;
+            frame.setResizable(true);
+            boolean isMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+            fullscreenButton.setText(isMaximized ? "Exit Full Screen" : "Full Screen");
+            if (windowStateListener == null) {
+                windowStateListener = e -> {
+                    boolean nowMax = (e.getNewState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+                    boolean wasMax = (e.getOldState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+                    boolean minimized = (e.getNewState() & JFrame.ICONIFIED) == JFrame.ICONIFIED;
+                    fullscreenButton.setText(nowMax ? "Exit Full Screen" : "Full Screen");
+                    if (wasMax && !nowMax && !minimized) {
+                        SwingUtilities.invokeLater(() -> {
+                            frame.setSize(1150, 800);
+                            frame.setLocationRelativeTo(null);
+                        });
+                    }
+                };
+                frame.addWindowStateListener(windowStateListener);
+            }
         }
-        legend.add(Box.createVerticalStrut(8));
-        legend.add(legendSection("PATHS"));
-        legend.add(legendRow(SquareType.ARROW, BoardPanel.GREEN,
-                "Arrow", "A piece of the same colour moves to the next path"));
-        legend.add(legendRow(null, BoardPanel.GREEN,
-                "Home path", "Private path to the goal - cannot be captured"));
-        if (!"Easy".equals(difficulty)) {
-            legend.add(Box.createVerticalStrut(8));
-            legend.add(legendSection("QUESTION SQUARES"));
-            legend.add(legendRow(SquareType.QUESTION, BoardPanel.Q_EASY,
-                    "Easy question", "Right: 1 forward - wrong: 1 back"));
-            legend.add(legendRow(SquareType.QUESTION, BoardPanel.Q_MEDIUM,
-                    "Medium question", "Right: 2 forward - wrong: 2 back"));
-            legend.add(legendRow(SquareType.QUESTION, BoardPanel.Q_HARD,
-                    "Hard question", "Right: 3 forward - wrong: 3 back"));
-        }
-        return legend;
     }
 
-    private JComponent legendSection(String text) {
-        JLabel label = sectionLabel(text);
-        label.setBorder(new EmptyBorder(0, 0, 4, 0));
-        return leftAligned(label);
+    @Override
+    public void removeNotify() {
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (window instanceof JFrame && windowStateListener != null) {
+            ((JFrame) window).removeWindowStateListener(windowStateListener);
+            windowStateListener = null;
+        }
+        super.removeNotify();
     }
 
-    private JComponent legendRow(SquareType type, Color color, String name, String description) {
-        JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setOpaque(false);
-        row.setBorder(new EmptyBorder(3, 0, 3, 0));
-        row.add(new JLabel(new ImageIcon(legendSwatch(type, color))), BorderLayout.WEST);
-        JLabel label = new JLabel("<html><b>" + name + "</b><br>"
-                + "<span style='color:#6e7a96'>" + description + "</span></html>");
-        label.setForeground(INK);
-        label.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        row.add(label, BorderLayout.CENTER);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
-        return leftAligned(row);
+    static void applyWindowState(Window previous, JFrame next) {
+        if (next == null) {
+            return;
+        }
+        next.setResizable(true);
+        boolean wasMaximized = previous instanceof JFrame
+                && (((JFrame) previous).getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        if (wasMaximized) {
+            next.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        }
+    }
+
+    static void switchContentPane(JFrame frame, Container content, int defaultW, int defaultH) {
+        if (frame == null) {
+            return;
+        }
+        boolean wasMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        frame.setResizable(true);
+        frame.setContentPane(content);
+        if (wasMaximized) {
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        } else {
+            frame.setSize(defaultW, defaultH);
+            frame.setLocationRelativeTo(null);
+        }
+        frame.revalidate();
+        frame.repaint();
+    }
+
+    private void toggleFullScreen() {
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (!(window instanceof JFrame)) {
+            return;
+        }
+        JFrame frame = (JFrame) window;
+        frame.setResizable(true);
+        boolean isMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+        if (isMaximized) {
+            frame.setExtendedState(JFrame.NORMAL);
+            fullscreenButton.setText("Full Screen");
+            SwingUtilities.invokeLater(() -> {
+                frame.setSize(1150, 800);
+                frame.setLocationRelativeTo(null);
+            });
+        } else {
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            fullscreenButton.setText("Exit Full Screen");
+        }
+    }
+
+    private void toggleSound() {
+        boolean muted = !GameSound.isMuted();
+        GameSound.setMuted(muted);
+        soundButton.setText(muted ? "Sound: OFF" : "Sound: ON");
+        soundButton.setBackground(muted ? new Color(110, 122, 150) : new Color(84, 83, 168));
+    }
+
+    QuickRulesDialog createQuickRulesDialog() {
+        return new QuickRulesDialog(SwingUtilities.getWindowAncestor(this), this.difficulty);
     }
 
     /** Draws a square like the board does (null type = a home-path cell). */
-    private static Image legendSwatch(SquareType type, Color color) {
+    static Image legendSwatch(SquareType type, Color color) {
         int cell = 36;
         int pad = 3;
         int tile = cell - pad * 2;
@@ -1060,8 +1148,31 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     // Rounded cards are painted locally; no external Swing library required.
 
+    private static Icon questionBadgeIcon() {
+        return new Icon() {
+            @Override public int getIconWidth() { return 18; }
+            @Override public int getIconHeight() { return 18; }
+            @Override
+            public void paintIcon(Component c, Graphics graphics, int x, int y) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                quality(g);
+                g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+                g.setColor(PRIMARY);
+                g.fill(new java.awt.geom.Ellipse2D.Double(x + 0.5, y + 0.5, 17.0, 17.0));
+                g.setColor(Color.WHITE);
+                g.setFont(new Font("Segoe UI", Font.BOLD, 12));
+                FontMetrics fm = g.getFontMetrics();
+                double tx = x + (18.0 - fm.stringWidth("?")) / 2.0;
+                double ty = y + (18.0 + fm.getAscent() - fm.getDescent()) / 2.0 - 0.5;
+                g.drawString("?", (float) tx, (float) ty);
+                g.dispose();
+            }
+        };
+    }
+
     static class ActionButton extends JButton {
-        private final Color color;
+        private Color color;
         private boolean hovered;
         ActionButton(String text, Color color) {
             super(text);
@@ -1078,6 +1189,12 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
             });
         }
+        void setButtonColor(Color newColor) {
+            if (newColor != null) {
+                this.color = newColor;
+                repaint();
+            }
+        }
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             quality(g);
@@ -1089,7 +1206,6 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             super.paintComponent(graphics);
         }
     }
-
     private void startTimer() {
         // SRS 3.2.1.3.3 - the game clock is kept by the model; the view only shows it.
         // It shows 00:00:00 until the first roll and then counts the game time.

@@ -9,10 +9,8 @@ import java.awt.geom.RoundRectangle2D;
 
 public class GameSetupScreen extends JFrame {
 
-    private final JComboBox<Integer> playerCountComboBox =
-            new JComboBox<>(new Integer[]{2, 3, 4});
-    private final JComboBox<String> difficultyComboBox =
-            new JComboBox<>(new String[]{"Easy", "Medium", "Hard"});
+	private Integer selectedPlayerCount = 2;
+    private String selectedDifficulty = "Easy";
     private JButton continueButton;
     private JButton backButton;
 
@@ -30,7 +28,7 @@ public class GameSetupScreen extends JFrame {
         setSize(1120, 690);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
-        setResizable(false);
+        setResizable(true);
         JPanel background = new SetupBackgroundPanel();
         background.setLayout(new GridBagLayout());
         JPanel layout = new JPanel(new GridLayout(1, 2, 28, 0));
@@ -40,9 +38,6 @@ public class GameSetupScreen extends JFrame {
         layout.add(buildSetupCard());
         background.add(layout);
         setContentPane(background);
-        // Keep selection state in sync, including external use of the original getters.
-        playerCountComboBox.addActionListener(e -> refreshSelectedCards());
-        difficultyComboBox.addActionListener(e -> refreshSelectedCards());
         refreshSelectedCards();
     }
 
@@ -81,7 +76,10 @@ public class GameSetupScreen extends JFrame {
         };
         for (int i = 0; i < playerCards.length; i++) {
             final int count = i + 2;
-            playerCards[i].addActionListener(e -> playerCountComboBox.setSelectedItem(count));
+            playerCards[i].addActionListener(e -> {
+                selectedPlayerCount = count;
+                refreshSelectedCards();
+            });
             playerCards[i].getAccessibleContext().setAccessibleName(count + " players");
             playerCards[i].getAccessibleContext().setAccessibleDescription("Choose a " + count + "-player game");
             playerOptions.add(playerCards[i]);
@@ -99,7 +97,10 @@ public class GameSetupScreen extends JFrame {
         String[] difficulties = {"Easy", "Medium", "Hard"};
         for (int i = 0; i < difficultyCards.length; i++) {
             final String choice = difficulties[i];
-            difficultyCards[i].addActionListener(e -> difficultyComboBox.setSelectedItem(choice));
+            difficultyCards[i].addActionListener(e -> {
+                selectedDifficulty = choice;
+                refreshSelectedCards();
+            });
             difficultyCards[i].getAccessibleContext().setAccessibleName(choice + " difficulty");
             difficultyCards[i].getAccessibleContext().setAccessibleDescription("Choose " + choice + " game difficulty");
             difficultyOptions.add(difficultyCards[i]);
@@ -113,7 +114,9 @@ public class GameSetupScreen extends JFrame {
         continueButton.addActionListener(e -> openPlayerDetails());
         backButton = new ActionButton("Back to Menu", false);
         backButton.addActionListener(e -> {
-            new MainMenuScreen().setVisible(true);
+            MainMenuScreen next = new MainMenuScreen();
+            GameScreen.applyWindowState(this, next);
+            next.setVisible(true);
             dispose();
         });
         actions.add(continueButton);
@@ -130,24 +133,24 @@ public class GameSetupScreen extends JFrame {
      * and difficulty.
      */
     private void openPlayerDetails() {
-        Integer count = (Integer) playerCountComboBox.getSelectedItem();
-        String difficulty = (String) difficultyComboBox.getSelectedItem();
+        Integer count = selectedPlayerCount;
+        String difficulty = selectedDifficulty;
         if (count == null || difficulty == null) return;
         JFrame detailsFrame = new JFrame("Ludo - Player Setup");
         MainMenuScreen.applyAppIcon(detailsFrame);
-        detailsFrame.setSize(700, 600);
+        detailsFrame.setSize(1120, 690);
         detailsFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         detailsFrame.setLocationRelativeTo(null);
-        detailsFrame.setResizable(false);
         detailsFrame.setContentPane(new PlayerSetupPanel(count, difficulty));
+        GameScreen.applyWindowState(this, detailsFrame);
         detailsFrame.setVisible(true);
         dispose();
     }
 
     private void refreshSelectedCards() {
         if (playerCards == null || difficultyCards == null) return;
-        Object count = playerCountComboBox.getSelectedItem();
-        Object difficulty = difficultyComboBox.getSelectedItem();
+        Object count = selectedPlayerCount;
+        Object difficulty = selectedDifficulty;
         for (int i = 0; i < playerCards.length; i++) {
             playerCards[i].setSelectedState(Integer.valueOf(i + 2).equals(count));
         }

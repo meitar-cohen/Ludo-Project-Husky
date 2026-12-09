@@ -1,5 +1,6 @@
 package View;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -156,6 +157,10 @@ public final class AdminLoginScreen extends JFrame {
     private void submit() {
         char[] password = passwordField.getPassword();
         try {
+            if (usernameField.getText().isBlank() || password.length == 0) {
+                message.setText("Enter your username and password.");
+                return;
+            }
             if (!auth.authenticateAdmin(usernameField.getText(), password)) {
                 message.setText("Incorrect username or password. Please try again.");
                 return;
@@ -180,6 +185,7 @@ public final class AdminLoginScreen extends JFrame {
     }
 
     private void returnToMenu() {
+        passwordField.setText("");
         new MainMenuScreen().setVisible(true);
         dispose();
     }
@@ -213,14 +219,9 @@ public final class AdminLoginScreen extends JFrame {
     }
 
     private static JButton actionButton(String value, boolean primary) {
-        JButton button = new JButton(value);
+        JButton button = new ModernButton(value, primary
+                ? ModernButton.Style.PRIMARY : ModernButton.Style.SECONDARY);
         button.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        button.setForeground(primary ? Color.WHITE : BLUE);
-        button.setBackground(primary ? BLUE : new Color(240, 244, 255));
-        button.setOpaque(true);
-        button.setFocusPainted(false);
-        button.setBorderPainted(false);
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 49));
         button.setPreferredSize(new Dimension(365, 49));
         button.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -266,9 +267,15 @@ public final class AdminLoginScreen extends JFrame {
             graphics.setFont(new Font("Segoe UI", Font.PLAIN, 17));
             graphics.drawString("Your questions. Your rules.", 20, 285);
             graphics.drawString("Manage a better game.", 20, 318);
-            graphics.setFont(new Font("Segoe UI", Font.PLAIN, 120));
-            graphics.setColor(new Color(145, 168, 248));
-            graphics.drawString("\u25a3", 95, 488);
+            // Draw the lock directly, so its appearance does not depend on installed fonts.
+            graphics.setColor(new Color(145, 168, 248, 35));
+            graphics.fillRoundRect(85, 355, 136, 136, 36, 36);
+            graphics.setColor(new Color(164, 184, 255));
+            graphics.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            graphics.drawArc(129, 378, 48, 64, 0, 180);
+            graphics.drawRoundRect(113, 410, 80, 56, 14, 14);
+            graphics.fillOval(148, 425, 10, 10);
+            graphics.drawLine(153, 435, 153, 447);
             graphics.dispose();
         }
     }

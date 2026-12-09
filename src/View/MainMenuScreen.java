@@ -33,7 +33,7 @@ public class MainMenuScreen extends JFrame {
         setSize(1120, 690);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
-        setResizable(false);
+        setResizable(true);
         JPanel background = new MenuBackgroundPanel();
         background.setLayout(new GridBagLayout());
         JPanel content = new JPanel(new GridLayout(1, 2, 28, 0));
@@ -44,15 +44,21 @@ public class MainMenuScreen extends JFrame {
         background.add(content);
         setContentPane(background);
         newGameButton.addActionListener(e -> {
-            new GameSetupScreen().setVisible(true);
+            GameSetupScreen next = new GameSetupScreen();
+            GameScreen.applyWindowState(this, next);
+            next.setVisible(true);
             dispose();
         });
         gameHistoryButton.addActionListener(e -> {
-            new GameHistoryScreen().setVisible(true);
+            GameHistoryScreen next = new GameHistoryScreen();
+            GameScreen.applyWindowState(this, next);
+            next.setVisible(true);
             dispose();
         });
         questionManagementButton.addActionListener(e -> {
-            new AdminLoginScreen().setVisible(true);
+            AdminLoginScreen next = new AdminLoginScreen();
+            GameScreen.applyWindowState(this, next);
+            next.setVisible(true);
             dispose();
         });
         exitButton.addActionListener(e -> dispose());

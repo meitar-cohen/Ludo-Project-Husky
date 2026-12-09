@@ -3,14 +3,12 @@ package View;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridBagLayout;
 import java.awt.RenderingHints;
 import java.awt.Window;
 import java.io.IOException;
@@ -24,11 +22,14 @@ import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.JTextArea;
+import javax.swing.JTextPane;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
@@ -56,7 +57,7 @@ public final class QuestionManagementScreen extends JFrame {
     private final DefaultTableModel model;
     private final JTable table;
     private final JLabel counter = new JLabel();
-    private final JTextArea preview = new JTextArea();
+    private final JTextPane preview = new JTextPane();
     private final JButton addButton = button("+ Add Question", true, false);
     private final JLabel bankStatus = label("Changes are saved immediately. Keep at least 30 questions.",
             12, Font.PLAIN, MUTED);
@@ -100,7 +101,7 @@ public final class QuestionManagementScreen extends JFrame {
         table = new JTable(model);
         configureTable();
 
-        JPanel background = new JPanel(new GridBagLayout()) {
+        JPanel background = new JPanel(new BorderLayout()) {
             private static final long serialVersionUID = 1L;
             @Override protected void paintComponent(Graphics graphics) {
                 super.paintComponent(graphics);
@@ -118,13 +119,12 @@ public final class QuestionManagementScreen extends JFrame {
         background.setBorder(new EmptyBorder(18, 18, 18, 18));
 
         RoundedSurface card = new RoundedSurface(Color.WHITE, 28);
-        card.setPreferredSize(new Dimension(1060, 715));
         card.setLayout(new BorderLayout(0, 17));
         card.setBorder(new EmptyBorder(24, 30, 23, 30));
         card.add(createHeader(), BorderLayout.NORTH);
         card.add(createMiddle(), BorderLayout.CENTER);
         card.add(createFooter(), BorderLayout.SOUTH);
-        background.add(card);
+        background.add(card, BorderLayout.CENTER);
         setContentPane(background);
 
         table.getSelectionModel().addListSelectionListener(e -> {
@@ -146,8 +146,14 @@ public final class QuestionManagementScreen extends JFrame {
                 13, Font.PLAIN, MUTED));
         heading.add(headingText, BorderLayout.CENTER);
         counter.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        counter.setForeground(GREEN);
-        heading.add(counter, BorderLayout.EAST);
+        counter.setForeground(BLUE);
+        counter.setBorder(new EmptyBorder(8, 13, 8, 13));
+        RoundedSurface countCard = new RoundedSurface(new Color(232, 237, 255), 16);
+        countCard.setLayout(new BorderLayout());
+        countCard.add(counter, BorderLayout.CENTER);
+        JPanel countArea = clearPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        countArea.add(countCard);
+        heading.add(countArea, BorderLayout.EAST);
         wrap.add(heading, BorderLayout.NORTH);
 
         JPanel toolbar = clearPanel(new BorderLayout());
@@ -174,26 +180,28 @@ public final class QuestionManagementScreen extends JFrame {
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createLineBorder(new Color(225, 231, 245)));
         scroll.getViewport().setBackground(Color.WHITE);
+        ModernScrollBarUI.apply(scroll);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
         middle.add(scroll, BorderLayout.CENTER);
 
         RoundedSurface previewCard = new RoundedSurface(LIGHT, 18);
         previewCard.setLayout(new BorderLayout(0, 9));
         previewCard.setBorder(new EmptyBorder(15, 19, 16, 19));
-        previewCard.setPreferredSize(new Dimension(980, 176));
+        previewCard.setPreferredSize(new Dimension(980, 192));
         previewCard.add(label("QUESTION & ANSWER PREVIEW", 12, Font.BOLD, BLUE),
                 BorderLayout.NORTH);
         preview.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         preview.setForeground(NAVY);
         preview.setOpaque(false);
         preview.setEditable(false);
-        preview.setFocusable(false);
-        preview.setLineWrap(true);
-        preview.setWrapStyleWord(true);
+        preview.setFocusable(true);
+        preview.getAccessibleContext().setAccessibleName("Question and answer preview");
+        preview.setMargin(new java.awt.Insets(0, 0, 0, 8));
         preview.setBorder(null);
         JScrollPane previewScroll = new JScrollPane(preview,
                 JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        ModernScrollBarUI.apply(previewScroll);
         previewScroll.setBorder(null);
         previewScroll.setOpaque(false);
         previewScroll.getViewport().setOpaque(false);
@@ -231,17 +239,53 @@ public final class QuestionManagementScreen extends JFrame {
         table.getTableHeader().setPreferredSize(new Dimension(0, 38));
         table.getTableHeader().setBackground(new Color(241, 245, 253));
         table.getTableHeader().setForeground(MUTED);
-        DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
-        renderer.setBorder(new EmptyBorder(0, 12, 0, 7));
-        renderer.setHorizontalAlignment(SwingConstants.LEFT);
+        table.getTableHeader().setReorderingAllowed(false);
+        DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
+        headerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
+        headerRenderer.setFont(table.getTableHeader().getFont());
+        headerRenderer.setBackground(new Color(241, 245, 253));
+        headerRenderer.setForeground(MUTED);
+        headerRenderer.setBorder(new EmptyBorder(0, 10, 0, 10));
+        table.getTableHeader().setDefaultRenderer(headerRenderer);
+
+        DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable table, Object value,
+                    boolean selected, boolean focus, int row, int column) {
+                super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+                setBorder(new EmptyBorder(0, 12, 0, 12));
+                setHorizontalAlignment(column == 0 || column == 2 || column == 3
+                        ? SwingConstants.CENTER : SwingConstants.LEFT);
+                setFont(BODY.deriveFont(column == 0 || column == 2 || column == 3
+                        ? Font.BOLD : Font.PLAIN));
+                setBackground(selected ? table.getSelectionBackground()
+                        : row % 2 == 0 ? Color.WHITE : new Color(249, 250, 254));
+                Color color = NAVY;
+                if (column == 0) color = BLUE;
+                if (column == 2) {
+                    if ("EASY".equals(value)) color = new Color(25, 118, 79);
+                    else if ("MEDIUM".equals(value)) color = new Color(143, 91, 8);
+                    else if ("HARD".equals(value)) color = new Color(170, 47, 67);
+                }
+                setForeground(color);
+                setToolTipText(column == 1 || column == 4 ? String.valueOf(value) : null);
+                if (focus) {
+                    setBorder(BorderFactory.createCompoundBorder(
+                            BorderFactory.createLineBorder(BLUE), new EmptyBorder(0, 11, 0, 11)));
+                }
+                return this;
+            }
+        };
+        int[] widths = {55, 460, 110, 85, 235};
+        int[] minimums = {48, 180, 100, 80, 140};
         for (int c = 0; c < table.getColumnCount(); c++) {
-            table.getColumnModel().getColumn(c).setCellRenderer(renderer);
+            javax.swing.table.TableColumn column = table.getColumnModel().getColumn(c);
+            column.setCellRenderer(renderer);
+            column.setMinWidth(minimums[c]);
+            column.setPreferredWidth(widths[c]);
         }
-        table.getColumnModel().getColumn(0).setPreferredWidth(55);
-        table.getColumnModel().getColumn(1).setPreferredWidth(460);
-        table.getColumnModel().getColumn(2).setPreferredWidth(110);
-        table.getColumnModel().getColumn(3).setPreferredWidth(90);
-        table.getColumnModel().getColumn(4).setPreferredWidth(235);
+        table.getColumnModel().getColumn(0).setMaxWidth(68);
+        table.getColumnModel().getColumn(2).setMaxWidth(130);
+        table.getColumnModel().getColumn(3).setMaxWidth(100);
     }
 
     private void refresh(int selectedId) {
@@ -291,29 +335,46 @@ public final class QuestionManagementScreen extends JFrame {
         boolean editable = controller.getManagementLoadWarnings().isEmpty();
         editButton.setEnabled(record != null && editable);
         deleteButton.setEnabled(record != null && editable);
-        if (record == null) {
-            preview.setText("Select a question to view its answers.");
-            return;
+        StyledDocument document = preview.getStyledDocument();
+        try {
+            document.remove(0, document.getLength());
+            if (record == null) {
+                appendPreview(document, "Select a question to view its answers.", MUTED, false, null);
+            } else {
+                appendPreview(document, record[ROW_TEXT] + "\n", NAVY, true, null);
+                int correct = Integer.parseInt(record[ROW_CORRECT]);
+                for (int i = 0; i < 4; i++) {
+                    boolean isCorrect = i == correct;
+                    String answer = (char) ('A' + i) + ". " + record[ROW_FIRST_ANSWER + i]
+                            + (isCorrect ? "  [CORRECT]" : "") + (i < 3 ? "\n" : "");
+                    appendPreview(document, answer, isCorrect ? new Color(20, 105, 70) : NAVY,
+                            isCorrect, isCorrect ? new Color(220, 244, 232) : null);
+                }
+            }
+            SimpleAttributeSet spacing = new SimpleAttributeSet();
+            StyleConstants.setSpaceBelow(spacing, 4);
+            document.setParagraphAttributes(0, document.getLength(), spacing, false);
+        } catch (BadLocationException ex) {
+            throw new IllegalStateException("Unable to render question preview", ex);
         }
-        StringBuilder summary = new StringBuilder(record[ROW_TEXT]).append("\n\n");
-        for (int i = 0; i < 4; i++) {
-            summary.append(i == Integer.parseInt(record[ROW_CORRECT]) ? "[CORRECT] " : "");
-            summary.append((char) ('A' + i)).append(". ")
-                    .append(record[ROW_FIRST_ANSWER + i]).append("\n");
-        }
-        preview.setText(summary.toString());
         preview.setCaretPosition(0);
+    }
+
+    private static void appendPreview(StyledDocument document, String text, Color color,
+            boolean bold, Color background) throws BadLocationException {
+        SimpleAttributeSet style = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(style, BODY.getFamily());
+        StyleConstants.setFontSize(style, 13);
+        StyleConstants.setForeground(style, color);
+        StyleConstants.setBold(style, bold);
+        if (background != null) StyleConstants.setBackground(style, background);
+        document.insertString(document.getLength(), text, style);
     }
 
     private void deleteSelected() {
         String[] record = selectedRecord();
         if (record == null) return;
-        int response = JOptionPane.showConfirmDialog(this,
-                "Delete question #" + Integer.parseInt(record[ROW_ID]) + "?\n"
-                        + "This change will be saved to the CSV file.",
-                "Confirm deletion", JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE);
-        if (response != JOptionPane.YES_OPTION) return;
+        if (!ModernMessageDialog.confirmDeletion(this, Integer.parseInt(record[ROW_ID]))) return;
         try {
             controller.delete(Integer.parseInt(record[ROW_ID]));
             refresh(-1);
@@ -329,8 +390,7 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private void showError(Exception ex) {
-        JOptionPane.showMessageDialog(this, ex.getMessage(),
-                "Question Management", JOptionPane.ERROR_MESSAGE);
+        ModernMessageDialog.showError(this, ex.getMessage());
     }
 
     private static JPanel clearPanel() {
@@ -353,19 +413,8 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private static JButton button(String text, boolean primary, boolean danger) {
-        JButton button = new JButton(text);
-        button.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        button.setForeground(primary ? Color.WHITE : danger ? RED : NAVY);
-        button.setBackground(primary ? BLUE : danger
-                ? new Color(255, 238, 241) : new Color(239, 243, 253));
-        button.setOpaque(true);
-        button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(primary ? BLUE :
-                        new Color(224, 230, 247)),
-                new EmptyBorder(10, 17, 10, 17)));
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        return button;
+        return new ModernButton(text, primary ? ModernButton.Style.PRIMARY
+                : danger ? ModernButton.Style.DANGER : ModernButton.Style.SECONDARY);
     }
 
     private static void quality(Graphics2D g) {
