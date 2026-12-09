@@ -142,7 +142,6 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
                 refreshPlayers(lastCurrentPlayer);
             }
         });
-        turnPulseTimer.start();
         turns.addObserver(this);
         syncFromModel();
     }
@@ -157,6 +156,18 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
         } else {
             SwingUtilities.invokeLater(this::syncFromModel);
         }
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        turnPulseTimer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        turnPulseTimer.stop();
+        super.removeNotify();
     }
 
     void removeObserver() {
