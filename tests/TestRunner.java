@@ -72,6 +72,7 @@ public final class TestRunner {
         "QuestionSystemRegressionCheck",
         "QuickRulesDialogCheck",
         "RandomSquaresCheck",
+        "ResponseTimeCheck",
         "SpecialSquareActivationCheck",
         "SquareQuestionDifficultyCheck",
         "SquaresCountCheck",
