@@ -186,23 +186,25 @@ public class QuestionDialog extends JDialog {
                 answerButtons[i].setEnabled(false);
             }
             
-		if (correct) {
-		    // הודעה על תשובה נכונה בהתאם לרמת השאלה
-		    feedback.setText("Correct! Your piece moves "
-		            + questionSteps + " " + squareLabel + " forward.");
-		    feedback.setForeground(SUCCESS);
-		    feedbackPanel.setFill(new Color(229, 249, 239));
-		} else {
-		    // הודעה על תשובה שגויה והצגת התשובה הנכונה
-		    char correctAnswer = (char) (
-		            'A' + gameController.getCorrectQuestionAnswerIndex());
-		
-		    feedback.setText("Not quite. The correct answer is "
-		            + correctAnswer + ". Move "
-		            + questionSteps + " " + squareLabel + " back.");
-		    feedback.setForeground(ERROR);
-		    feedbackPanel.setFill(new Color(255, 237, 240));
-		}
+            if (correct) {
+    		    GameSound.playCorrect();
+    		    // הודעה על תשובה נכונה בהתאם לרמת השאלה
+    		    feedback.setText("Correct! Your piece moves "
+    		            + questionSteps + " " + squareLabel + " forward.");
+    		    feedback.setForeground(SUCCESS);
+    		    feedbackPanel.setFill(new Color(229, 249, 239));
+    		} else {
+    		    GameSound.playWrong();
+    		    // הודעה על תשובה שגויה והצגת התשובה הנכונה
+    		    char correctAnswer = (char) (
+    		            'A' + gameController.getCorrectQuestionAnswerIndex());
+    		
+    		    feedback.setText("Not quite. The correct answer is "
+    		            + correctAnswer + ". Move "
+    		            + questionSteps + " " + squareLabel + " back.");
+    		    feedback.setForeground(ERROR);
+    		    feedbackPanel.setFill(new Color(255, 237, 240));
+    		}
 
             ((CardLayout) actions.getLayout()).show(actions, "CONTINUE");
             getRootPane().setDefaultButton(cont);
