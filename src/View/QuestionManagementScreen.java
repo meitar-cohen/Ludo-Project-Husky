@@ -10,7 +10,6 @@ import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridBagLayout;
 import java.awt.RenderingHints;
 import java.awt.Window;
 import java.io.IOException;
@@ -100,7 +99,7 @@ public final class QuestionManagementScreen extends JFrame {
         table = new JTable(model);
         configureTable();
 
-        JPanel background = new JPanel(new GridBagLayout()) {
+        JPanel background = new JPanel(new BorderLayout()) {
             private static final long serialVersionUID = 1L;
             @Override protected void paintComponent(Graphics graphics) {
                 super.paintComponent(graphics);
@@ -118,13 +117,12 @@ public final class QuestionManagementScreen extends JFrame {
         background.setBorder(new EmptyBorder(18, 18, 18, 18));
 
         RoundedSurface card = new RoundedSurface(Color.WHITE, 28);
-        card.setPreferredSize(new Dimension(1060, 715));
         card.setLayout(new BorderLayout(0, 17));
         card.setBorder(new EmptyBorder(24, 30, 23, 30));
         card.add(createHeader(), BorderLayout.NORTH);
         card.add(createMiddle(), BorderLayout.CENTER);
         card.add(createFooter(), BorderLayout.SOUTH);
-        background.add(card);
+        background.add(card, BorderLayout.CENTER);
         setContentPane(background);
 
         table.getSelectionModel().addListSelectionListener(e -> {
@@ -146,8 +144,14 @@ public final class QuestionManagementScreen extends JFrame {
                 13, Font.PLAIN, MUTED));
         heading.add(headingText, BorderLayout.CENTER);
         counter.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        counter.setForeground(GREEN);
-        heading.add(counter, BorderLayout.EAST);
+        counter.setForeground(BLUE);
+        counter.setBorder(new EmptyBorder(8, 13, 8, 13));
+        RoundedSurface countCard = new RoundedSurface(new Color(232, 237, 255), 16);
+        countCard.setLayout(new BorderLayout());
+        countCard.add(counter, BorderLayout.CENTER);
+        JPanel countArea = clearPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        countArea.add(countCard);
+        heading.add(countArea, BorderLayout.EAST);
         wrap.add(heading, BorderLayout.NORTH);
 
         JPanel toolbar = clearPanel(new BorderLayout());
@@ -174,6 +178,7 @@ public final class QuestionManagementScreen extends JFrame {
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createLineBorder(new Color(225, 231, 245)));
         scroll.getViewport().setBackground(Color.WHITE);
+        ModernScrollBarUI.apply(scroll);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
         middle.add(scroll, BorderLayout.CENTER);
 
@@ -194,6 +199,7 @@ public final class QuestionManagementScreen extends JFrame {
         JScrollPane previewScroll = new JScrollPane(preview,
                 JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        ModernScrollBarUI.apply(previewScroll);
         previewScroll.setBorder(null);
         previewScroll.setOpaque(false);
         previewScroll.getViewport().setOpaque(false);
@@ -231,17 +237,53 @@ public final class QuestionManagementScreen extends JFrame {
         table.getTableHeader().setPreferredSize(new Dimension(0, 38));
         table.getTableHeader().setBackground(new Color(241, 245, 253));
         table.getTableHeader().setForeground(MUTED);
-        DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
-        renderer.setBorder(new EmptyBorder(0, 12, 0, 7));
-        renderer.setHorizontalAlignment(SwingConstants.LEFT);
+        table.getTableHeader().setReorderingAllowed(false);
+        DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
+        headerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
+        headerRenderer.setFont(table.getTableHeader().getFont());
+        headerRenderer.setBackground(new Color(241, 245, 253));
+        headerRenderer.setForeground(MUTED);
+        headerRenderer.setBorder(new EmptyBorder(0, 10, 0, 10));
+        table.getTableHeader().setDefaultRenderer(headerRenderer);
+
+        DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable table, Object value,
+                    boolean selected, boolean focus, int row, int column) {
+                super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+                setBorder(new EmptyBorder(0, 12, 0, 12));
+                setHorizontalAlignment(column == 0 || column == 2 || column == 3
+                        ? SwingConstants.CENTER : SwingConstants.LEFT);
+                setFont(BODY.deriveFont(column == 0 || column == 2 || column == 3
+                        ? Font.BOLD : Font.PLAIN));
+                setBackground(selected ? table.getSelectionBackground()
+                        : row % 2 == 0 ? Color.WHITE : new Color(249, 250, 254));
+                Color color = NAVY;
+                if (column == 0) color = BLUE;
+                if (column == 2) {
+                    if ("EASY".equals(value)) color = new Color(25, 118, 79);
+                    else if ("MEDIUM".equals(value)) color = new Color(143, 91, 8);
+                    else if ("HARD".equals(value)) color = new Color(170, 47, 67);
+                }
+                setForeground(color);
+                setToolTipText(column == 1 || column == 4 ? String.valueOf(value) : null);
+                if (focus) {
+                    setBorder(BorderFactory.createCompoundBorder(
+                            BorderFactory.createLineBorder(BLUE), new EmptyBorder(0, 11, 0, 11)));
+                }
+                return this;
+            }
+        };
+        int[] widths = {55, 460, 110, 85, 235};
+        int[] minimums = {48, 180, 100, 80, 140};
         for (int c = 0; c < table.getColumnCount(); c++) {
-            table.getColumnModel().getColumn(c).setCellRenderer(renderer);
+            javax.swing.table.TableColumn column = table.getColumnModel().getColumn(c);
+            column.setCellRenderer(renderer);
+            column.setMinWidth(minimums[c]);
+            column.setPreferredWidth(widths[c]);
         }
-        table.getColumnModel().getColumn(0).setPreferredWidth(55);
-        table.getColumnModel().getColumn(1).setPreferredWidth(460);
-        table.getColumnModel().getColumn(2).setPreferredWidth(110);
-        table.getColumnModel().getColumn(3).setPreferredWidth(90);
-        table.getColumnModel().getColumn(4).setPreferredWidth(235);
+        table.getColumnModel().getColumn(0).setMaxWidth(68);
+        table.getColumnModel().getColumn(2).setMaxWidth(130);
+        table.getColumnModel().getColumn(3).setMaxWidth(100);
     }
 
     private void refresh(int selectedId) {
