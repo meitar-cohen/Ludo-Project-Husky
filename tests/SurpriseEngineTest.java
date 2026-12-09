@@ -191,4 +191,30 @@ public class SurpriseEngineTest {
         assertEquals("NO TARGET AVAILABLE", outcome.title());
         assertEquals(0, opponentPiece.getSteps());
     }
+    @Test
+    public void rollTwentyGivesReturnToCastle() {
+        assertEquals(SurpriseEventType.BACK_TO_CASTLE, drawnType(20));
+    }
+
+    @Test
+    public void rollTwentyNineIsStillReturnToCastle() {
+        assertEquals(SurpriseEventType.BACK_TO_CASTLE, drawnType(29));
+    }
+
+    @Test
+    public void specificOpponentPieceIsMovedBackward() {
+        place(OPPONENT, 1, 15);
+        SurpriseOutcome outcome = engine.execute(opponentPlan, ACTOR, 0, 10, ROUTE_SIZE,
+                OPPONENT, 1, 4, actions);
+        assertEquals(1, outcome.affectedPiece());
+        assertEquals(13, outcome.afterStep());
+        assertEquals(13, game.getPlayer(OPPONENT).getPiece(1).getSteps());
+        assertEquals(20, game.getPlayer(OPPONENT).getPiece(0).getSteps());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void opponentPieceStillInCastleIsRejected() {
+        engine.execute(opponentPlan, ACTOR, 0, 10, ROUTE_SIZE,
+                OPPONENT, 2, 4, actions);
+    }
 }
