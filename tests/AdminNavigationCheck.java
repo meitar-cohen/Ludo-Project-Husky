@@ -112,6 +112,28 @@ public final class AdminNavigationCheck {
                         "Login fields missing");
                 check(findButton(testLogin.getContentPane(), "Create password & Continue") == null,
                         "Setup button is still available");
+                check(password.getEchoChar() != 0, "Password is not masked initially");
+                JButton show = findButton(testLogin.getContentPane(), "Show password");
+                check(show != null, "Password visibility control missing");
+                show.doClick();
+                check(password.getEchoChar() == 0, "Show password did not reveal input");
+                show.doClick();
+                check(password.getEchoChar() != 0, "Hide password did not restore masking");
+                System.out.println("PASS - password visibility toggle works");
+                signIn.doClick();
+                check(testLogin.isVisible() && visibleWindow(QuestionManagementScreen.class) == null,
+                        "Empty credentials opened management");
+                username.setText("admin");
+                signIn.doClick();
+                check(testLogin.isVisible() && visibleWindow(QuestionManagementScreen.class) == null,
+                        "Empty password opened management");
+                username.setText("");
+                password.setText("TestLoginOnly!2026");
+                signIn.doClick();
+                check(testLogin.isVisible() && visibleWindow(QuestionManagementScreen.class) == null,
+                        "Empty username opened management");
+                check(password.getPassword().length == 0, "Password was not cleared after rejection");
+                System.out.println("PASS - empty credentials blocked and password cleared");
                 username.setText("player");
                 password.setText("TestLoginOnly!2026");
                 signIn.doClick();
@@ -127,6 +149,22 @@ public final class AdminNavigationCheck {
                 check(!testLogin.isDisplayable() && visibleWindow(QuestionManagementScreen.class) != null,
                         "Valid login did not open management");
                 System.out.println("PASS - invalid credentials blocked and valid login opens management");
+                QuestionManagementScreen management = visibleWindow(QuestionManagementScreen.class);
+                JButton returnButton = findButton(management.getContentPane(), "Back to Main Menu");
+                check(returnButton != null, "Management back button missing");
+                returnButton.doClick();
+                check(!management.isDisplayable(), "Management remained open after exit");
+                MainMenuScreen afterManagement = visibleWindow(MainMenuScreen.class);
+                check(afterManagement != null, "Menu did not reopen after management exit");
+                findButton(afterManagement.getContentPane(), "Question Management").doClick();
+                AdminLoginScreen fresh = visibleWindow(AdminLoginScreen.class);
+                check(fresh != null && visibleWindow(QuestionManagementScreen.class) == null,
+                        "Returning to management bypassed authentication");
+                check(field(fresh.getContentPane(), JTextField.class).getText().isEmpty(),
+                        "Username was retained from previous login");
+                check(field(fresh.getContentPane(), JPasswordField.class).getPassword().length == 0,
+                        "Password was retained from previous login");
+                System.out.println("PASS - management re-entry requires fresh authentication");
                 System.out.println("All admin navigation checks passed.");
             } finally {
                 for (Window window : Window.getWindows()) {
