@@ -3,7 +3,6 @@ package View;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -23,7 +22,6 @@ import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -376,12 +374,7 @@ public final class QuestionManagementScreen extends JFrame {
     private void deleteSelected() {
         String[] record = selectedRecord();
         if (record == null) return;
-        int response = JOptionPane.showConfirmDialog(this,
-                "Delete question #" + Integer.parseInt(record[ROW_ID]) + "?\n"
-                        + "This change will be saved to the CSV file.",
-                "Confirm deletion", JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE);
-        if (response != JOptionPane.YES_OPTION) return;
+        if (!ModernMessageDialog.confirmDeletion(this, Integer.parseInt(record[ROW_ID]))) return;
         try {
             controller.delete(Integer.parseInt(record[ROW_ID]));
             refresh(-1);
@@ -397,8 +390,7 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private void showError(Exception ex) {
-        JOptionPane.showMessageDialog(this, ex.getMessage(),
-                "Question Management", JOptionPane.ERROR_MESSAGE);
+        ModernMessageDialog.showError(this, ex.getMessage());
     }
 
     private static JPanel clearPanel() {
@@ -421,19 +413,8 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private static JButton button(String text, boolean primary, boolean danger) {
-        JButton button = new JButton(text);
-        button.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        button.setForeground(primary ? Color.WHITE : danger ? RED : NAVY);
-        button.setBackground(primary ? BLUE : danger
-                ? new Color(255, 238, 241) : new Color(239, 243, 253));
-        button.setOpaque(true);
-        button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(primary ? BLUE :
-                        new Color(224, 230, 247)),
-                new EmptyBorder(10, 17, 10, 17)));
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        return button;
+        return new ModernButton(text, primary ? ModernButton.Style.PRIMARY
+                : danger ? ModernButton.Style.DANGER : ModernButton.Style.SECONDARY);
     }
 
     private static void quality(Graphics2D g) {
