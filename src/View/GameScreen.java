@@ -112,6 +112,10 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         headerBadges.add(timerLabel);
         header.add(headerBadges, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
+        registerKeyboardAction(
+                e -> showQuickRules(),
+                KeyStroke.getKeyStroke("F1"),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
         // Main two-column layout.
         JPanel arena = new JPanel(new BorderLayout(16, 0));
         arena.setOpaque(false);
@@ -125,17 +129,19 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         boardTitle.setForeground(INK);
         boardTitle.setFont(new Font("Segoe UI", Font.BOLD, 13));
         boardCaption.add(boardTitle, BorderLayout.WEST);
-        // Keep the legend available without using space in the sidebar.
-        JButton legendButton = new JButton("Board legend");
-        legendButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        legendButton.setForeground(PRIMARY);
-        legendButton.setContentAreaFilled(false);
-        legendButton.setBorderPainted(false);
-        legendButton.setFocusPainted(false);
-        legendButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        legendButton.addActionListener(e -> JOptionPane.showMessageDialog(
-            this, createLegend(), "Board legend", JOptionPane.PLAIN_MESSAGE));
-        boardCaption.add(legendButton, BorderLayout.EAST);
+        JButton quickRulesButton = new JButton("Quick Rules", questionBadgeIcon());
+        quickRulesButton.setName("quickRulesButton");
+        quickRulesButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        quickRulesButton.setForeground(PRIMARY);
+        quickRulesButton.setIconTextGap(6);
+        quickRulesButton.setContentAreaFilled(false);
+        quickRulesButton.setBorderPainted(false);
+        quickRulesButton.setFocusPainted(false);
+        quickRulesButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        quickRulesButton.setToolTipText("Quick Rules, Symbols & Boost Formula (F1)");
+        quickRulesButton.getAccessibleContext().setAccessibleName("Quick Rules");
+        quickRulesButton.addActionListener(e -> showQuickRules());
+        boardCaption.add(quickRulesButton, BorderLayout.EAST);
         boardCard.add(boardCaption, BorderLayout.NORTH);
         board = new BoardPanel(turns);
         board.setOpaque(false);
@@ -884,72 +890,19 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     }
 
     /**
-     * SRS 3.2.2.3.4 -
-     * Creates a visual legend for the board square colors
-     * and symbols displayed to the user.
+     * SRS 3.2.2.3.4 - opens the unified Quick Rules & Board Legend dialog
+     * (symbols, special squares, and Boost/UltraBoost formula).
      */
-    private JPanel createLegend() {
-        JPanel legend = new JPanel();
-        legend.setLayout(new BoxLayout(legend, BoxLayout.Y_AXIS));
-        legend.setOpaque(false);
-        legend.setBorder(new EmptyBorder(4, 6, 4, 6));
-        JLabel title = new JLabel("Board legend");
-        title.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        title.setForeground(INK);
-        legend.add(leftAligned(title));
-        legend.add(Box.createVerticalStrut(10));
-        legend.add(legendSection("PROTECTED - a piece here cannot be captured"));
-        legend.add(legendRow(SquareType.STAR, null,
-                "Protection square", "Star - pieces of different players can share it"));
-        legend.add(legendRow(SquareType.START, BoardPanel.BLUE,
-                "Start square", "Marked #, in the colour of its player"));
-        legend.add(legendRow(SquareType.ARROW, BoardPanel.GREEN,
-                "Arrow square", "In the colour of its player - cannot be captured"));
-        if (!"Easy".equals(difficulty)) {
-            legend.add(legendRow(SquareType.SURPRISE, BoardPanel.SURPRISE,
-                    "Surprise square", "Marked !, triggers a random event"));
-        }
-        legend.add(Box.createVerticalStrut(8));
-        legend.add(legendSection("PATHS"));
-        legend.add(legendRow(SquareType.ARROW, BoardPanel.GREEN,
-                "Arrow", "A piece of the same colour moves to the next path"));
-        legend.add(legendRow(null, BoardPanel.GREEN,
-                "Home path", "Private path to the goal - cannot be captured"));
-        if (!"Easy".equals(difficulty)) {
-            legend.add(Box.createVerticalStrut(8));
-            legend.add(legendSection("QUESTION SQUARES"));
-            legend.add(legendRow(SquareType.QUESTION, BoardPanel.Q_EASY,
-                    "Easy question", "Right: 1 forward - wrong: 1 back"));
-            legend.add(legendRow(SquareType.QUESTION, BoardPanel.Q_MEDIUM,
-                    "Medium question", "Right: 2 forward - wrong: 2 back"));
-            legend.add(legendRow(SquareType.QUESTION, BoardPanel.Q_HARD,
-                    "Hard question", "Right: 3 forward - wrong: 3 back"));
-        }
-        return legend;
+    void showQuickRules() {
+        createQuickRulesDialog().setVisible(true);
     }
 
-    private JComponent legendSection(String text) {
-        JLabel label = sectionLabel(text);
-        label.setBorder(new EmptyBorder(0, 0, 4, 0));
-        return leftAligned(label);
-    }
-
-    private JComponent legendRow(SquareType type, Color color, String name, String description) {
-        JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setOpaque(false);
-        row.setBorder(new EmptyBorder(3, 0, 3, 0));
-        row.add(new JLabel(new ImageIcon(legendSwatch(type, color))), BorderLayout.WEST);
-        JLabel label = new JLabel("<html><b>" + name + "</b><br>"
-                + "<span style='color:#6e7a96'>" + description + "</span></html>");
-        label.setForeground(INK);
-        label.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        row.add(label, BorderLayout.CENTER);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
-        return leftAligned(row);
+    QuickRulesDialog createQuickRulesDialog() {
+        return new QuickRulesDialog(SwingUtilities.getWindowAncestor(this), this.difficulty);
     }
 
     /** Draws a square like the board does (null type = a home-path cell). */
-    private static Image legendSwatch(SquareType type, Color color) {
+    static Image legendSwatch(SquareType type, Color color) {
         int cell = 36;
         int pad = 3;
         int tile = cell - pad * 2;
@@ -1059,6 +1012,29 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     }
 
     // Rounded cards are painted locally; no external Swing library required.
+
+    private static Icon questionBadgeIcon() {
+        return new Icon() {
+            @Override public int getIconWidth() { return 18; }
+            @Override public int getIconHeight() { return 18; }
+            @Override
+            public void paintIcon(Component c, Graphics graphics, int x, int y) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                quality(g);
+                g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+                g.setColor(PRIMARY);
+                g.fill(new java.awt.geom.Ellipse2D.Double(x + 0.5, y + 0.5, 17.0, 17.0));
+                g.setColor(Color.WHITE);
+                g.setFont(new Font("Segoe UI", Font.BOLD, 12));
+                FontMetrics fm = g.getFontMetrics();
+                double tx = x + (18.0 - fm.stringWidth("?")) / 2.0;
+                double ty = y + (18.0 + fm.getAscent() - fm.getDescent()) / 2.0 - 0.5;
+                g.drawString("?", (float) tx, (float) ty);
+                g.dispose();
+            }
+        };
+    }
 
     static class ActionButton extends JButton {
         private final Color color;
