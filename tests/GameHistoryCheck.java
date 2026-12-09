@@ -137,6 +137,48 @@ public class GameHistoryCheck {
                 result.get(0).getGameId() == 3
                 && loadedHistory.getSkippedRows() == 2);
 
+        // 10. SRS 3.2.8.3.4 - שורה עם רמת קושי, תאריך, משך או שמות לא תקינים מדולגת
+        File invalid = new File(dir, "invalid.csv");
+        Files.write(invalid.toPath(), (HistoryController.HISTORY_HEADER + "\r\n"
+                + "1,Hard,19/10/2026; 12:01:00,Mor,Noy,,,01:05:04\r\n"     // valid: capital letter, space after ';'
+                + "20,expert,19/10/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"   // no such difficulty
+                + "3,,19/10/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"          // empty difficulty
+                + "4,easy,29/02/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"      // 2026 has no 29 February
+                + "5,easy,19/10/2026;25:00:00,Mor,Noy,,,01:05:04\r\n"      // no such hour
+                + "6,easy,2026-10-19 12:01:00,Mor,Noy,,,01:05:04\r\n"      // another date format
+                + "7,easy,19/10/2026;12:01:00,Mor,Noy,,,01:65:04\r\n"      // 65 minutes
+                + "8,easy,19/10/2026;12:01:00,Mor,Noy,,,abc\r\n"           // duration is not a time
+                + "9,easy,19/10/2026;12:01:00,Mor,,,,01:05:04\r\n"         // one player only
+                + "10,easy,19/10/2026;12:01:00,Mor,,Safa,,01:05:04\r\n"    // empty 2nd place before the 3rd
+                + "0,easy,19/10/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"      // gameID 0
+                + "11,medium,01/01/2026;00:00:00,A,B,C,D,00:00:00\r\n"     // valid
+                + "12,hard,29/02/2028;23:59:59,A,B,C,,100:00:00\r\n")      // valid: leap day, long game
+                .getBytes(StandardCharsets.UTF_8));
+        HistoryController invalidHistory = TestPlayers.historyFor(invalid);
+        List<GameRecord> valid = invalidHistory.loadHistory();
+        check("rows with a wrong difficulty, date, duration or names are skipped",
+                valid.size() == 3 && invalidHistory.getSkippedRows() == 10
+                && invalidHistory.getLoadedHistorySize() == 3);
+        check("only the valid rows reach the history screen, newest first",
+                invalidHistory.getLoadedGameId(0) == 12 && invalidHistory.getLoadedGameId(1) == 11
+                && invalidHistory.getLoadedGameId(2) == 1
+                && "Hard".equals(HistoryController.toDisplayDifficulty(
+                        invalidHistory.getLoadedGameDifficulty(2))));
+
+        // 11. משחק חדש לא מקבל gameID של שורה שדולגה
+        Game afterInvalid = new Game(TestPlayers.of(new String[] {"A", "B"},
+                new String[] {"Red", "Blue"}), "Easy");
+        GameController afterInvalidTurns = TestPlayers.controllerFor(
+                afterInvalid, new MovementController(afterInvalid));
+        afterInvalidTurns.startGameClock();
+        check("save next to damaged rows succeeds",
+                invalidHistory.saveFinishedGame(afterInvalid, afterInvalidTurns) == null);
+        List<GameRecord> afterSave = invalidHistory.readGames();
+        GameRecord newest = afterSave.get(afterSave.size() - 1);
+        check("a new game does not reuse the gameID of a skipped row",
+                afterSave.size() == 4 && newest.getGameId() == 21
+                && "easy".equals(newest.getDifficulty()));
+
         System.out.println("All game history checks passed.");
     }
 }
