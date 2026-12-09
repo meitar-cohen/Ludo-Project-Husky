@@ -1037,7 +1037,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     }
 
     static class ActionButton extends JButton {
-        private final Color color;
+        private Color color;
         private boolean hovered;
         ActionButton(String text, Color color) {
             super(text);
@@ -1054,6 +1054,12 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
                 @Override public void mouseExited(MouseEvent e) { hovered = false; repaint(); }
             });
         }
+        void setButtonColor(Color newColor) {
+            if (newColor != null) {
+                this.color = newColor;
+                repaint();
+            }
+        }
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             quality(g);
@@ -1065,7 +1071,6 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             super.paintComponent(graphics);
         }
     }
-
     private void startTimer() {
         // SRS 3.2.1.3.3 - the game clock is kept by the model; the view only shows it.
         // It shows 00:00:00 until the first roll and then counts the game time.

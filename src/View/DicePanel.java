@@ -11,7 +11,15 @@ import java.util.Random;
         private int boostValue = 0;
         private Timer rollTimer;
         private int rollFrames;
+        private Color activePlayerColor = new Color(75, 110, 248);
         private int boostFaces;
+        
+        void setActivePlayerColor(Color color) {
+            if (color != null) {
+                this.activePlayerColor = color;
+                repaint();
+            }
+        }
 
         DicePanel(boolean showBoost, String boostName, int boostFaces) {
             this.showBoost = showBoost;
@@ -63,7 +71,6 @@ import java.util.Random;
         }
 
         @Override
-
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
             Graphics2D g2 = (Graphics2D) g.create();
@@ -85,9 +92,17 @@ import java.util.Random;
         }
 
         private void drawDie(Graphics2D g2, int x, int y, int s, int value, boolean pips) {
-            g2.setColor(pips ? new Color(238, 242, 255) : new Color(255, 241, 218));
+            Color active = activePlayerColor != null ? activePlayerColor : new Color(75, 110, 248);
+            Color stepBg = new Color(
+                    Math.min(255, (active.getRed() + 255 * 4) / 5),
+                    Math.min(255, (active.getGreen() + 255 * 4) / 5),
+                    Math.min(255, (active.getBlue() + 255 * 4) / 5));
+            Color stepBorder = active;
+            Color stepDots = active.darker();
+
+            g2.setColor(pips ? stepBg : new Color(255, 241, 218));
             g2.fillRoundRect(x, y, s, s, 16, 16);
-            g2.setColor(pips ? new Color(85, 117, 235) : new Color(238, 164, 71));
+            g2.setColor(pips ? stepBorder : new Color(238, 164, 71));
             g2.setStroke(new BasicStroke(2.2f));
             g2.drawRoundRect(x, y, s, s, 16, 16);
             if (value == 0) {
@@ -104,7 +119,7 @@ import java.util.Random;
                 g2.drawString(t, x + (s - fm.stringWidth(t)) / 2, y + (s + fm.getAscent()) / 2 - 4);
                 return;
             }
-            g2.setColor(new Color(56, 78, 163));
+            g2.setColor(stepDots);
             int d = s / 6;
             int l = x + s / 4, m = x + s / 2, r = x + 3 * s / 4;
             int t = y + s / 4, c = y + s / 2, b = y + 3 * s / 4;
