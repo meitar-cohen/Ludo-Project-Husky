@@ -229,4 +229,104 @@ public class QuestionControllerTest {
         assertArrayEquals(before, Files.readAllBytes(csv));
     }
 
+    // SRS 3.2.9.3.2-3.2.9.3.5: CRUD tests use an independent, deterministic bank.
+    private Path createCrudBank() throws IOException {
+        Path csv = folder.resolve("questions_Husky.csv");
+        java.util.ArrayList<Model.QuestionRecord> records = new java.util.ArrayList<>();
+        for (int id = 1; id <= 31; id++) {
+            String level = id == 31 ? "hard" : id == 30 ? "medium" : "easy";
+            records.add(new Model.QuestionRecord(id,
+                    new Question("Fixture question " + id, validOptions(), 0, level),
+                    "Pattern " + id, "Coverage " + id, "Source " + id));
+        }
+        Model.QuestionRepository.saveRecordsToCsv(csv, records);
+        return csv;
+    }
+
+    @Test
+    public void addedQuestionMatchesReloadedQuestionWithWhitespaceAndCsvCharacters() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        String answer = "A, \"quoted\"\nשורה נוספת";
+        int id = admin.saveQuestion(null, "New fixture question", new String[]{"  " + answer + "  ", "Two", "Three", "Four"},
+                1, "medium", "Pattern, new", "Coverage", "Source");
+        assertEquals(32, id);
+        String[] inMemory = admin.getQuestionRows().get(31);
+        String[] reopened = new QuestionController(csv, new AdminCredentials(folder.resolve("admin-auth.properties"))).getQuestionRows().get(31);
+        assertEquals(answer, inMemory[QuestionController.ROW_FIRST_ANSWER]);
+        assertArrayEquals(inMemory, reopened);
+        assertEquals("1", reopened[QuestionController.ROW_CORRECT]);
+    }
+
+    @Test
+    public void editingPreservesIdAndOtherQuestionsAfterReopen() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        String[] untouched = admin.getQuestionRows().get(1);
+        assertEquals(1, admin.saveQuestion(1, "Edited fixture", validOptions(), 2, "medium", "New pattern", "New coverage", "New source"));
+        List<String[]> rows = new QuestionController(csv, new AdminCredentials(folder.resolve("admin-auth.properties"))).getQuestionRows();
+        assertEquals(31, rows.size());
+        assertEquals("1", rows.get(0)[QuestionController.ROW_ID]);
+        assertEquals("Edited fixture", rows.get(0)[QuestionController.ROW_TEXT]);
+        assertEquals("New pattern", rows.get(0)[QuestionController.ROW_PATTERN]);
+        assertEquals("New coverage", rows.get(0)[QuestionController.ROW_COVERAGE]);
+        assertEquals("New source", rows.get(0)[QuestionController.ROW_SOURCE]);
+        assertArrayEquals(untouched, rows.get(1));
+    }
+
+    @Test
+    public void duplicateTextOnEditIsRejectedWithoutChangingCsv() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        byte[] before = Files.readAllBytes(csv);
+        assertThrows(IllegalArgumentException.class, () -> admin.saveQuestion(1, "  FIXTURE QUESTION 2  ", validOptions(), 0, "easy", "", "", ""));
+        assertArrayEquals(before, Files.readAllBytes(csv));
+    }
+
+    @Test
+    public void deletingLastQuestionAtDifficultyIsRejected() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        byte[] before = Files.readAllBytes(csv);
+        assertThrows(IllegalStateException.class, () -> admin.delete(31));
+        assertArrayEquals(before, Files.readAllBytes(csv));
+        assertEquals(31, admin.getQuestionRows().size());
+    }
+
+    @Test
+    public void changingLastQuestionAtDifficultyIsRejected() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        byte[] before = Files.readAllBytes(csv);
+        assertThrows(IllegalStateException.class, () -> admin.saveQuestion(31, "Fixture question 31", validOptions(), 0, "easy", "", "", ""));
+        assertArrayEquals(before, Files.readAllBytes(csv));
+    }
+
+    @Test
+    public void deletionPersistsAndMinimumBankSizeIsEnforced() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        admin.delete(1);
+        QuestionController reopened = new QuestionController(csv, new AdminCredentials(folder.resolve("admin-auth.properties")));
+        assertEquals(30, reopened.getQuestionRows().size());
+        assertFalse(reopened.getQuestionRows().stream().anyMatch(r -> "1".equals(r[QuestionController.ROW_ID])));
+        byte[] before = Files.readAllBytes(csv);
+        assertThrows(IllegalStateException.class, () -> reopened.delete(2));
+        assertArrayEquals(before, Files.readAllBytes(csv));
+    }
+
+    @Test
+    public void externalCorruptionAfterOpeningBankDoesNotOverwriteFile() throws IOException {
+        Path csv = createCrudBank();
+        QuestionController admin = new QuestionController(csv, createdStore());
+        assertEquals(31, admin.getQuestionRows().size());
+        Files.writeString(csv, "broken,row\n", java.nio.file.StandardOpenOption.APPEND);
+        byte[] before = Files.readAllBytes(csv);
+        assertThrows(IOException.class, () -> admin.saveQuestion(null, "New question", validOptions(), 0, "easy", "", "", ""));
+        assertArrayEquals(before, Files.readAllBytes(csv));
+        QuestionController reopened = new QuestionController(csv, new AdminCredentials(folder.resolve("admin-auth.properties")));
+        assertEquals(31, reopened.getQuestionRows().size());
+        assertEquals(1, reopened.getManagementLoadWarnings().size());
+    }
+
 }

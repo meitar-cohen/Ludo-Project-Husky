@@ -33,6 +33,7 @@ public class Question {
             if (option == null || option.trim().isEmpty() || option.isBlank()) {
                 throw new IllegalArgumentException("Answer " + (i + 1) + " cannot be empty");
             }
+            this.options[i] = option.trim();
         }
         this.correctIndex = correctIndex;
         this.difficulty = difficulty.trim();
