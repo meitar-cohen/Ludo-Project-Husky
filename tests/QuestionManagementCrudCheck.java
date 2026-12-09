@@ -38,9 +38,9 @@ public final class QuestionManagementCrudCheck {
             QuestionManagementController controller =
                     new QuestionManagementController(temporaryCsv);
 
-            check(controller.getQuestions().size() == 30,
-                    "Expected 30 original questions");
-            System.out.println("PASS - loaded 30 questions from temporary CSV");
+            check(controller.getQuestions().size() == 40,
+                    "Expected 40 original questions");
+            System.out.println("PASS - loaded 40 questions from temporary CSV");
 
             QuestionRecord original = controller.getQuestions().get(0);
             int originalId = original.getId();
@@ -72,7 +72,7 @@ public final class QuestionManagementCrudCheck {
                     0, "hard");
             int addedId = controller.add(addedQuestion,
                     "Temporary pattern", "Temporary coverage", "Temporary source");
-            check(controller.getQuestions().size() == 31,
+            check(controller.getQuestions().size() == 41,
                     "Added question not counted");
             QuestionRecord reloaded = QuestionRepository.loadRecordsFromCsv(temporaryCsv)
                     .stream().filter(r -> r.getId() == addedId)
@@ -90,17 +90,21 @@ public final class QuestionManagementCrudCheck {
                     throw new AssertionError(e);
                 }
             }, "Duplicate question was accepted");
-            check(controller.getQuestions().size() == 31,
+            check(controller.getQuestions().size() == 41,
                     "Rejected duplicate changed bank size");
             System.out.println("PASS - duplicate question rejected");
 
             controller.delete(addedId);
-            check(controller.getQuestions().size() == 30,
+            check(controller.getQuestions().size() == 40,
                     "Deleted question is still present");
+            for (int id = 31; id <= 40; id++) {
+                controller.delete(id);
+            }
             check(QuestionRepository.loadFromCsv(temporaryCsv).size() == 30,
                     "Game CSV loader cannot read saved file");
             System.out.println("PASS - delete and game CSV compatibility");
-
+            
+            
             // אין לרדת מתחת ל-30 שאלות.
             expectInvalid(() -> {
                 try {

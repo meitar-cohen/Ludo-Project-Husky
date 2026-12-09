@@ -37,8 +37,8 @@ public final class QuestionControllerUmlCheck {
             System.out.println("PASS - administrator authentication through QuestionController");
 
             List<Question> loaded = controller.loadQuestions();
-            check(loaded.size() == 30 && controller.hasEnoughQuestions(),
-                    "Question controller did not load the 30 original questions");
+            check(loaded.size() == 40 && controller.hasEnoughQuestions(),
+                    "Question controller did not load the 40 original questions");
             for (String level : List.of("easy", "medium", "hard")) {
                 Question drawn = controller.getQuestionForSquare(level);
                 check(drawn.getDifficulty().equalsIgnoreCase(level),
@@ -74,13 +74,17 @@ public final class QuestionControllerUmlCheck {
             String addResult = controller.addQuestion(newText,
                     new String[]{"A", "B", "C", "D"}, 0, "hard");
             check(addResult.startsWith("Question added:"), "UML add failed: " + addResult);
-            check(controller.getAllQuestions().size() == 31, "Added question not in model");
+            check(controller.getAllQuestions().size() == 41, "Added question not in model");
             check(controller.saveQuestions(), "Explicit save failed: " + controller.getLoadError());
-            check(QuestionRepository.loadRecordsFromCsv(csv).size() == 31, "Added question not in CSV");
+            check(QuestionRepository.loadRecordsFromCsv(csv).size() == 41, "Added question not in CSV");
             int newId = controller.getQuestionRecords().stream()
                     .filter(r -> r.getQuestion().getText().equals(newText))
                     .findFirst().orElseThrow().getId();
             check(controller.deleteQuestion(newId), "Deleting added question failed");
+            check(controller.getAllQuestions().size() == 40, "Unexpected question count after delete");
+            for (int id = 31; id <= 40; id++) {
+                check(controller.deleteQuestion(id), "Failed deleting question " + id);
+            }
             check(!controller.deleteQuestion(first.getId()), "Minimum 30 questions were not enforced");
             check(controller.getAllQuestions().size() == 30, "Unexpected question count");
             check(controller.getLoadError() != null, "Load error API missing");
