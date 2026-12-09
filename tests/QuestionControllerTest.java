@@ -1,6 +1,8 @@
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -49,6 +51,7 @@ public class QuestionControllerTest {
     @After
     public void tearDown() throws IOException {
         Files.deleteIfExists(folder.resolve("admin-auth.properties"));
+        Files.deleteIfExists(folder.resolve("questions_Husky.csv"));
         Files.deleteIfExists(folder);
     }
 
@@ -157,4 +160,73 @@ public class QuestionControllerTest {
         assertEquals("Question text cannot be empty",
                 questions.validateQuestion(" ", new String[]{"1", "2", "3", "4"}, 0, "Easy"));
     }
+
+    // SRS 3.2.9.3.3: identify the missing field and reject incomplete questions.
+    private String[] validOptions() {
+        return new String[]{"One", "Two", "Three", "Four"};
+    }
+
+    private void assertMissingAnswer(int index, String missingValue) {
+        String[] options = validOptions();
+        options[index] = missingValue;
+        assertEquals("Answer " + (index + 1) + " cannot be empty",
+                questions.validateQuestion("Validation question", options, 0, "easy"));
+    }
+
+    @Test
+    public void missingAnswerOneIsIdentified() {
+        assertMissingAnswer(0, "");
+    }
+
+    @Test
+    public void missingAnswerTwoIsIdentified() {
+        assertMissingAnswer(1, " ");
+    }
+
+    @Test
+    public void missingAnswerThreeIsIdentified() {
+        assertMissingAnswer(2, null);
+    }
+
+    @Test
+    public void missingAnswerFourIsIdentified() {
+        assertMissingAnswer(3, "\t");
+    }
+
+    @Test
+    public void missingCorrectAnswerIsIdentified() {
+        assertEquals("Correct answer is required",
+                questions.validateQuestion("Validation question", validOptions(), -1, "easy"));
+    }
+
+    @Test
+    public void missingQuestionDifficultyIsIdentified() {
+        assertEquals("Question difficulty cannot be empty",
+                questions.validateQuestion("Validation question", validOptions(), 0, " "));
+    }
+
+    @Test
+    public void completeQuestionPassesValidation() {
+        assertEquals("", questions.validateQuestion("Validation question", validOptions(), 0, "easy"));
+    }
+
+    @Test
+    public void incompleteQuestionIsNotAddedOrUpdated() throws IOException {
+        Path csv = folder.resolve("questions_Husky.csv");
+        Files.copy(Model.QuestionRepository.getProjectCsvPath(), csv);
+        QuestionController admin = new QuestionController(csv, createdStore());
+        byte[] before = Files.readAllBytes(csv);
+        int id = Integer.parseInt(admin.getQuestionRows().get(0)[QuestionController.ROW_ID]);
+        String[] options = validOptions();
+        options[1] = "";
+        assertEquals("Answer 2 cannot be empty", assertThrows(IllegalArgumentException.class,
+                () -> admin.saveQuestion(null, "Validation question", options, 0, "easy", "", "", ""))
+                .getMessage());
+        assertArrayEquals(before, Files.readAllBytes(csv));
+        assertEquals("Answer 2 cannot be empty", assertThrows(IllegalArgumentException.class,
+                () -> admin.saveQuestion(id, "Validation question", options, 0, "easy", "", "", ""))
+                .getMessage());
+        assertArrayEquals(before, Files.readAllBytes(csv));
+    }
+
 }
