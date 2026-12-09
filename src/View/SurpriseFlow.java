@@ -41,8 +41,11 @@ final class SurpriseFlow {
     private Runnable endTurnAfterCapture(int player, int piece) {
         return () -> {
             // the capture is shown as a kick, and the turn ends when it is over
-            String message = board.resolveCapture(player, piece, endTurn);
-            if (message != null) captureNote.accept(message);
+        	String message = board.resolveCapture(player, piece, endTurn);
+            if (message != null) {
+                GameSound.playCapture();
+                captureNote.accept(message);
+            }
             else endTurn.run();
         };
     }
@@ -97,6 +100,9 @@ final class SurpriseFlow {
             int movedPlayer = outcome.getAffectedPlayer();
             int movedPiece = outcome.getAffectedPiece();
             Runnable afterMove = endTurnAfterCapture(movedPlayer, movedPiece);
+            if (outcome.getAfterStep() != outcome.getBeforeStep()) {
+                GameSound.playSteps(Math.abs(outcome.getAfterStep() - outcome.getBeforeStep()), 180);
+            }
             if (movedPlayer == game.getCurrentPlayerIndex()) {
                 board.animatePiece(movedPiece, outcome.getBeforeStep(),
                         outcome.getAfterStep(), afterMove);

@@ -33,6 +33,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     private final BoardPanel board;
     private final JLabel timerLabel;
     private final JButton fullscreenButton;
+    private final JButton soundButton;
     private final GameSidebarPanel sidebar;
 
     private Timer gameTimer;
@@ -121,6 +122,16 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         fullscreenButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         fullscreenButton.addActionListener(e -> toggleFullScreen());
         headerBadges.add(fullscreenButton);
+        soundButton = new JButton(GameSound.isMuted() ? "Sound: OFF" : "Sound: ON");
+        soundButton.setName("soundButton");
+        soundButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        soundButton.setBackground(GameSound.isMuted() ? new Color(110, 122, 150) : new Color(84, 83, 168));
+        soundButton.setForeground(Color.WHITE);
+        soundButton.setFocusPainted(false);
+        soundButton.setBorder(new EmptyBorder(4, 10, 4, 10));
+        soundButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        soundButton.addActionListener(e -> toggleSound());
+        headerBadges.add(soundButton);
         header.add(headerBadges, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         registerKeyboardAction(
@@ -229,6 +240,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int boostDie = turnController.rollBoostDie();
         sidebar.setFormula(" ");
         sidebar.setRollButton(false, "Rolling...");
+        GameSound.playDiceRoll();
         sidebar.animateDice(stepDie, boostDie, () -> finishRoll(stepDie, boostDie));
     }
 
@@ -379,6 +391,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             throw new IllegalStateException(
                     "Castle state is out of sync");
         }
+        GameSound.playStep();
         board.clearHighlight();
         setStatus(
                 "Piece on start! You earned another turn. Click Roll Dice.");
@@ -403,6 +416,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             return;
         }
         if (turns.finishPiece(pieceIndex, routeSize)) {
+            GameSound.playGoal();
             board.clearHighlight();
             String player = turns.getCurrentPlayerName();
             int finished = board.getActiveFinishedPieceCount();
@@ -422,6 +436,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             return;
         }
         if (turns.enterHomePath(pieceIndex, routeSize)) {
+            GameSound.playStep();
             board.clearHighlight();
             setStatus("Piece entered the home path!");
             endTurnOrExtraTurn();
@@ -433,6 +448,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int arrowStep = pieces.findArrowOnMove(
                 pieceIndex, board.getOwnArrowStep(pieceIndex));
         if (arrowStep >= 0) {
+            GameSound.playSteps(Math.max(1, arrowStep - pieces.getPieceStep(pieceIndex)), threeD ? 190 : 170);
             moveThroughArrow(pieceIndex, arrowStep, routeSize);
             return;
         }
@@ -446,6 +462,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             setStatus("The selected move is not legal.");
             return;
         }
+        GameSound.playSteps(Math.abs(targetStep - startStep), threeD ? 190 : 170);
         board.animatePiece(
                 pieceIndex,
                 startStep,
@@ -502,6 +519,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             setStatus("The selected move is not legal.");
             return true;
         }
+        GameSound.playSteps(Math.abs(reach - firstStep), threeD ? 190 : 170);
         board.animatePiece(pieceIndex, firstStep, reach,
                 () -> finishPieceMovement(pieceIndex));
         return true;
@@ -570,9 +588,11 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         }
         setStatus("Matching arrow! Piece moved to " + pathName + ".");
         if (toNextArrow) {
+            GameSound.playSteps(Math.max(1, nextArrow), threeD ? 190 : 170);
             board.animatePiece(pieceIndex, 0, nextArrow,
                     () -> crossArrow(pieceIndex, remaining - nextArrow, afterQuestion));
         } else {
+            GameSound.playSteps(Math.max(1, target), threeD ? 190 : 170);
             board.animatePiece(pieceIndex, 0, target, afterQuestion
                     ? () -> captureThen(pieceIndex, this::endTurnOrExtraTurn)
                     : () -> finishPieceMovement(pieceIndex));
@@ -611,6 +631,11 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             showSurprise(pieceIndex);
             return;
         }
+        Point pos = turns.getPieceBoardPosition(turns.getCurrentPlayerIndex(), pieceIndex);
+        SquareType squareType = pos != null ? turns.getSpecialSquareType(pos) : null;
+        if (squareType == SquareType.STAR || squareType == SquareType.START) {
+            GameSound.playShield();
+        }
         setStatus("Moved "
                 + pieces.getMoveStepsForSelectedPiece()
                 + " squares.");
@@ -641,7 +666,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 	    // בחירת שאלה אקראית מהמאגר ברמה המתאימה
 	    turns.selectQuestion(questionDifficulty);
 	
-	    // פתיחת חלון השאלה הקיים
+	 // פתיחת חלון השאלה הקיים
+	    GameSound.playQuestion();
 	    Window owner = SwingUtilities.getWindowAncestor(this);
 	    QuestionDialog dialog = new QuestionDialog(owner, turns);
 	    dialog.setVisible(true);
@@ -681,7 +707,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         int stepsAfterArrow = reachesArrow && targetStep == arrowStep
                 ? questionSteps - (arrowStep - startStep) : 0;
 
-        // עדכון ההודעה בהתאם לתוצאת התנועה
+     // עדכון ההודעה בהתאם לתוצאת התנועה
         if (targetStep == startStep) {
             setStatus("Question answered. Piece stays in place at route boundary.");
         } else if (!correct) {
@@ -698,6 +724,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             throw new IllegalStateException(
                     "Question movement is not legal");
         }
+        if (targetStep != startStep) {
+            GameSound.playSteps(Math.abs(targetStep - startStep), threeD ? 190 : 170);
+        }
         board.animatePiece(
                 pieceIndex,
                 startStep,
@@ -706,7 +735,8 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         );
     }
 
-	private void showSurprise(int pieceIndex) {
+    private void showSurprise(int pieceIndex) {
+	    GameSound.playSurprise();
 	    new SurpriseFlow(
 	            turns,
 	            turnController,
@@ -804,6 +834,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         }
         gameOverHandled = true;
         turns.stopGameClock();
+        GameSound.playWin();
         String error = turns.saveFinishedGame(history);
         if (error != null) {
             historyNote = error;
@@ -864,6 +895,7 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             next.run();                  // nothing was captured, the game just goes on
             return;
         }
+        GameSound.playCapture();
         captureNote += message;          // `next` runs when the kick animation is over
         setStatus("");
     }
@@ -992,7 +1024,14 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
             fullscreenButton.setText("Exit Full Screen");
         }
     }
-    
+
+    private void toggleSound() {
+        boolean muted = !GameSound.isMuted();
+        GameSound.setMuted(muted);
+        soundButton.setText(muted ? "Sound: OFF" : "Sound: ON");
+        soundButton.setBackground(muted ? new Color(110, 122, 150) : new Color(84, 83, 168));
+    }
+
     QuickRulesDialog createQuickRulesDialog() {
         return new QuickRulesDialog(SwingUtilities.getWindowAncestor(this), this.difficulty);
     }
