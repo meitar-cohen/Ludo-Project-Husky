@@ -88,17 +88,18 @@ public final class QuestionManagementScreenFlowCheck {
                 check(save != null, "Save button not found");
                 save.doClick();
             });
-            check(backend.getQuestions().size() == 31, "Add was not persisted through screen");
-            check(backend.getQuestions().get(30).getArchitecturalPattern().equals("Integration Pattern"),
+            check(backend.getQuestions().size() == 41, "Add was not persisted through screen");
+            check(backend.getQuestions().get(40).getArchitecturalPattern().equals("Integration Pattern"),
                     "Metadata was not preserved");
-            check(QuestionRepository.loadRecordsFromCsv(csv).size() == 31,
+            check(QuestionRepository.loadRecordsFromCsv(csv).size() == 41,
                     "Management screen did not save to temporary CSV");
             SwingUtilities.invokeAndWait(() -> {
                 JTable table = find(screen[0].getContentPane(), JTable.class, null);
-                check(table != null && table.getRowCount() == 31,
+                check(table != null && table.getRowCount() == 41,
                         "Management table did not refresh after Add & Save");
                 screen[0].dispose();
             });
+         
             System.out.println("PASS - Add button opens independent editor");
             System.out.println("PASS - saving updates CSV metadata and refreshes the management table");
             System.out.println("PASS - original question bank unchanged");
@@ -106,13 +107,13 @@ public final class QuestionManagementScreenFlowCheck {
             Files.writeString(csv, "invalid,record\n", java.nio.file.StandardOpenOption.APPEND);
             byte[] damaged = Files.readAllBytes(csv);
             QuestionManagementController damagedBackend = new QuestionManagementController(csv);
-            check(damagedBackend.getQuestions().size() == 31, "Valid records were lost");
+            check(damagedBackend.getQuestions().size() == 41, "Valid records were lost");
             check(damagedBackend.getLoadWarnings().size() == 1, "Missing load warning");
             SwingUtilities.invokeAndWait(() -> {
                 screen[0] = new QuestionManagementScreen(damagedBackend);
                 screen[0].setVisible(true);
                 JTable table = find(screen[0].getContentPane(), JTable.class, null);
-                check(table.getRowCount() == 31, "Damaged bank did not show valid records");
+                check(table.getRowCount() == 41, "Damaged bank did not show valid records");
                 for (String button : new String[]{"+ Add Question", "Edit", "Delete"}) {
                     check(!find(screen[0].getContentPane(), JButton.class, button).isEnabled(),
                             "Write action enabled on damaged bank: " + button);

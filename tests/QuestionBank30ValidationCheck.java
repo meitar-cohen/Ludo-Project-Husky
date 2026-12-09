@@ -8,7 +8,7 @@ import Model.Question;
 import Model.QuestionRepository;
 
 /**
- * בדיקת תקינות מאגר 30 השאלות.
+ * בדיקת תקינות מאגר 40 השאלות.
  * ללא צורך בפתיחת משחק או ממשק גרפי.
  */
 public final class QuestionBank30ValidationCheck {
@@ -28,10 +28,10 @@ public final class QuestionBank30ValidationCheck {
         List<Question> questions =
                 QuestionRepository.loadProjectQuestions();
 
-        // אימות הכמות הכוללת
-        check(questions.size() == 30,
-                "Expected 30 questions, found " + questions.size());
-
+     // אימות הכמות הכוללת
+        check(questions.size() == 40,
+                "Expected 40 questions, found " + questions.size());
+        
         int easy = 0;
         int medium = 0;
         int hard = 0;
@@ -71,15 +71,15 @@ public final class QuestionBank30ValidationCheck {
             }
         }
 
-        // אימות חלוקה שווה בין רמות הקושי
-        check(easy == 10, "Expected 10 easy questions");
-        check(medium == 10, "Expected 10 medium questions");
-        check(hard == 10, "Expected 10 hard questions");
+     // אימות חלוקת השאלות בין רמות הקושי
+        check(easy == 13, "Expected 13 easy questions");
+        check(medium == 14, "Expected 14 medium questions");
+        check(hard == 13, "Expected 13 hard questions");
 
-        System.out.println("PASS - 30 questions loaded");
-        System.out.println("PASS - 10 easy questions");
-        System.out.println("PASS - 10 medium questions");
-        System.out.println("PASS - 10 hard questions");
+        System.out.println("PASS - 40 questions loaded");
+        System.out.println("PASS - 13 easy questions");
+        System.out.println("PASS - 14 medium questions");
+        System.out.println("PASS - 13 hard questions");
         System.out.println("PASS - unique questions and valid answers");
         System.out.println("All question bank validation checks passed.");
     }
