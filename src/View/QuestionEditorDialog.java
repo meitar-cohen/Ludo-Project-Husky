@@ -1,14 +1,10 @@
 package View;
-
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
-import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -21,11 +17,12 @@ import java.util.Objects;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -33,7 +30,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
-import javax.swing.plaf.basic.BasicComboBoxUI;
 
 import Controller.QuestionController;
 import static Controller.QuestionController.*;
@@ -67,10 +63,6 @@ public final class QuestionEditorDialog extends JDialog {
         fields.setBorder(new EmptyBorder(12, 24, 6, 24));
         addSection(fields, "01 / QUESTION DETAILS");
 
-        JComboBox<String> difficulty = new JComboBox<>(
-                new String[]{"easy", "medium", "hard"});
-        styleCombo(difficulty);
-
         JTextArea questionText = textArea(2);
         addField(fields, "QUESTION", areaScroll(questionText, 60));
         addSection(fields, "02 / ANSWER OPTIONS");
@@ -86,16 +78,33 @@ public final class QuestionEditorDialog extends JDialog {
         }
         addRow(fields, answers);
 
-        JComboBox<String> correct = new JComboBox<>(new String[]{
+        String[] difficultyOptions = {"easy", "medium", "hard"};
+        Color[] difficultyColors = {
+                new Color(34, 150, 96),    // ירוק (easy)
+                new Color(224, 130, 24),   // כתום (medium)
+                new Color(208, 72, 82)     // אדום בהיר לא זרחני (hard)
+        };
+        Color[] difficultyBg = {
+                new Color(226, 247, 236),  // רקע ירוק בהיר
+                new Color(255, 243, 224),  // רקע כתום בהיר
+                new Color(255, 232, 235)   // רקע אדום בהיר
+        };
+        JToggleButton[] difficultyButtons = new JToggleButton[difficultyOptions.length];
+        JPanel difficultyGroupPanel = difficultyButtonGroup(
+                difficultyOptions, difficultyColors, difficultyBg, difficultyButtons, 0);
+
+        String[] correctOptions = {
                 "Answer 1 (A)", "Answer 2 (B)",
-                "Answer 3 (C)", "Answer 4 (D)"});
-        styleCombo(correct);
+                "Answer 3 (C)", "Answer 4 (D)"};
+        JToggleButton[] correctButtons = new JToggleButton[correctOptions.length];
+        JPanel correctGroupPanel = correctAnswerButtonGroup(correctOptions, correctButtons, 0);
+
         JPanel selections = new JPanel(new GridLayout(1, 2, 14, 0));
         selections.setOpaque(false);
         JPanel difficultyColumn = fieldColumn();
         JPanel correctColumn = fieldColumn();
-        addField(difficultyColumn, "DIFFICULTY", difficulty);
-        addField(correctColumn, "CORRECT ANSWER", correct);
+        addField(difficultyColumn, "DIFFICULTY", difficultyGroupPanel);
+        addField(correctColumn, "CORRECT ANSWER", correctGroupPanel);
         selections.add(difficultyColumn);
         selections.add(correctColumn);
         addRow(fields, selections);
@@ -121,10 +130,19 @@ public final class QuestionEditorDialog extends JDialog {
         addRow(fields, metadata);
 
         if (existing != null) {
-            difficulty.setSelectedItem(existing[ROW_DIFFICULTY].toLowerCase());
+            String targetDifficulty = existing[ROW_DIFFICULTY].toLowerCase();
+            for (int i = 0; i < difficultyButtons.length; i++) {
+                if (difficultyOptions[i].equals(targetDifficulty)) {
+                    difficultyButtons[i].setSelected(true);
+                    break;
+                }
+            }
             questionText.setText(existing[ROW_TEXT]);
             for (int i = 0; i < 4; i++) answerTexts[i].setText(existing[ROW_FIRST_ANSWER + i]);
-            correct.setSelectedIndex(Integer.parseInt(existing[ROW_CORRECT]));
+            int correctIdx = Integer.parseInt(existing[ROW_CORRECT]);
+            if (correctIdx >= 0 && correctIdx < correctButtons.length) {
+                correctButtons[correctIdx].setSelected(true);
+            }
             pattern.setText(existing[ROW_PATTERN]);
             coverage.setText(existing[ROW_COVERAGE]);
             source.setText(existing[ROW_SOURCE]);
@@ -148,8 +166,22 @@ public final class QuestionEditorDialog extends JDialog {
             try {
                 String[] options = new String[4];
                 for (int i = 0; i < 4; i++) options[i] = answerTexts[i].getText();
+                String selectedDifficulty = difficultyOptions[0];
+                for (int i = 0; i < difficultyButtons.length; i++) {
+                    if (difficultyButtons[i].isSelected()) {
+                        selectedDifficulty = difficultyOptions[i];
+                        break;
+                    }
+                }
+                int selectedCorrect = 0;
+                for (int i = 0; i < correctButtons.length; i++) {
+                    if (correctButtons[i].isSelected()) {
+                        selectedCorrect = i;
+                        break;
+                    }
+                }
                 int savedId = controller.saveQuestion(id, questionText.getText(), options,
-                        correct.getSelectedIndex(), (String) difficulty.getSelectedItem(),
+                        selectedCorrect, selectedDifficulty,
                         pattern.getText(), coverage.getText(), source.getText());
                 onSaved.accept(savedId);
                 dispose();
@@ -157,6 +189,7 @@ public final class QuestionEditorDialog extends JDialog {
                 showError(ex);
             }
         });
+        
         actionBar.add(cancel);
         actionBar.add(save);
         JPanel outer = new JPanel(new BorderLayout());
@@ -220,35 +253,113 @@ public final class QuestionEditorDialog extends JDialog {
         fields.add(section);
     }
 
-    private static void styleCombo(JComboBox<String> combo) {
-        combo.setFont(BODY);
-        combo.setForeground(NAVY);
-        combo.setBackground(FIELD_BG);
-        combo.setUI(new BasicComboBoxUI() {
-            @Override protected JButton createArrowButton() {
-                JButton arrow = new JButton() {
-                    private static final long serialVersionUID = 1L;
-                    @Override protected void paintComponent(Graphics graphics) {
-                        Graphics2D g = (Graphics2D) graphics.create();
-                        try {
-                            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                                    RenderingHints.VALUE_ANTIALIAS_ON);
-                            g.setColor(MUTED);
-                            int x = getWidth() / 2, y = getHeight() / 2;
-                            g.drawLine(x - 4, y - 2, x, y + 2);
-                            g.drawLine(x, y + 2, x + 4, y - 2);
-                        } finally { g.dispose(); }
+    private static JPanel difficultyButtonGroup(String[] labels, Color[] accents,
+            Color[] softBgs, JToggleButton[] buttons, int defaultIndex) {
+        JPanel row = new JPanel(new GridLayout(1, labels.length, 6, 0));
+        row.setOpaque(false);
+        ButtonGroup group = new ButtonGroup();
+        for (int i = 0; i < labels.length; i++) {
+            final Color accent = accents[i];
+            final Color softBg = softBgs[i];
+            final String baseLabel = labels[i];
+            JToggleButton btn = new JToggleButton(baseLabel) {
+                @Override
+                protected void paintComponent(java.awt.Graphics g) {
+                    java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                            java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    boolean selected = isSelected();
+                    g2.setColor(softBg);
+                    g2.fillRect(0, 0, getWidth(), getHeight());
+                    if (selected) {
+                        g2.setColor(accent.darker());
+                        g2.setStroke(new java.awt.BasicStroke(3f));
+                        g2.drawRect(1, 1, getWidth() - 3, getHeight() - 3);
+                    } else {
+                        g2.setColor(FIELD_BORDER);
+                        g2.setStroke(new java.awt.BasicStroke(1f));
+                        g2.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
                     }
-                };
-                arrow.setBorderPainted(false);
-                arrow.setContentAreaFilled(false);
-                arrow.setFocusable(false);
-                arrow.setPreferredSize(new Dimension(28, 30));
-                return arrow;
-            }
-        });
-        combo.setBorder(BorderFactory.createLineBorder(FIELD_BORDER));
-        combo.setPreferredSize(new Dimension(240, 34));
+                    g2.setFont(getFont());
+                    g2.setColor(accent.darker());
+                    String text = selected ? " " + baseLabel : baseLabel;
+                    java.awt.FontMetrics fm = g2.getFontMetrics();
+                    int tx = (getWidth() - fm.stringWidth(text)) / 2;
+                    int ty = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+                    g2.drawString(text, tx, ty);
+                    g2.dispose();
+                }
+            };
+            btn.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            btn.setFocusPainted(false);
+            btn.setContentAreaFilled(false);
+            btn.setBorderPainted(false);
+            btn.setOpaque(false);
+            btn.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            group.add(btn);
+            buttons[i] = btn;
+            row.add(btn);
+        }
+        if (buttons.length > 0) {
+            int idx = (defaultIndex >= 0 && defaultIndex < buttons.length) ? defaultIndex : 0;
+            buttons[idx].setSelected(true);
+        }
+        row.setPreferredSize(new Dimension(240, 36));
+        return row;
+    }
+
+    private static JPanel correctAnswerButtonGroup(String[] labels,
+            JToggleButton[] buttons, int defaultIndex) {
+        JPanel row = new JPanel(new GridLayout(1, labels.length, 6, 0));
+        row.setOpaque(false);
+        ButtonGroup group = new ButtonGroup();
+        Color greenBorder = new Color(34, 150, 96);
+        for (int i = 0; i < labels.length; i++) {
+            final String baseLabel = labels[i];
+            JToggleButton btn = new JToggleButton(baseLabel) {
+                @Override
+                protected void paintComponent(java.awt.Graphics g) {
+                    java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                            java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    boolean selected = isSelected();
+                    g2.setColor(FIELD_BG);
+                    g2.fillRect(0, 0, getWidth(), getHeight());
+                    if (selected) {
+                        g2.setColor(greenBorder);
+                        g2.setStroke(new java.awt.BasicStroke(3f));
+                        g2.drawRect(1, 1, getWidth() - 3, getHeight() - 3);
+                    } else {
+                        g2.setColor(FIELD_BORDER);
+                        g2.setStroke(new java.awt.BasicStroke(1f));
+                        g2.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
+                    }
+                    g2.setFont(getFont());
+                    g2.setColor(selected ? greenBorder.darker() : NAVY);
+                    String text = selected ? " " + baseLabel : baseLabel;
+                    java.awt.FontMetrics fm = g2.getFontMetrics();
+                    int tx = (getWidth() - fm.stringWidth(text)) / 2;
+                    int ty = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+                    g2.drawString(text, tx, ty);
+                    g2.dispose();
+                }
+            };
+            btn.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            btn.setFocusPainted(false);
+            btn.setContentAreaFilled(false);
+            btn.setBorderPainted(false);
+            btn.setOpaque(false);
+            btn.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            group.add(btn);
+            buttons[i] = btn;
+            row.add(btn);
+        }
+        if (buttons.length > 0) {
+            int idx = (defaultIndex >= 0 && defaultIndex < buttons.length) ? defaultIndex : 0;
+            buttons[idx].setSelected(true);
+        }
+        row.setPreferredSize(new Dimension(240, 36));
+        return row;
     }
 
     private static JTextArea textArea(int rows) {
