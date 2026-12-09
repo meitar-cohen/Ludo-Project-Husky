@@ -26,6 +26,8 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
     private final DicePanel dice;
     private int lastCurrentPlayer = -1;
     private Stage lastStage;
+    private boolean pulseBright = true;
+    private final Timer turnPulseTimer;
 
     GameSidebarPanel(
             GameController turns,
@@ -134,6 +136,13 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
         menuButton.addActionListener(e -> onLeaveGame.run());
         stack.add(GameScreen.leftAligned(menuButton));
         add(stack, BorderLayout.CENTER);
+        turnPulseTimer = new Timer(550, e -> {
+            pulseBright = !pulseBright;
+            if (lastCurrentPlayer >= 0) {
+                refreshPlayers(lastCurrentPlayer);
+            }
+        });
+        turnPulseTimer.start();
         turns.addObserver(this);
         syncFromModel();
     }
@@ -151,6 +160,7 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
     }
 
     void removeObserver() {
+        turnPulseTimer.stop();
         turns.removeObserver(this);
     }
 
@@ -216,24 +226,50 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
     void setRollButton(boolean enabled, String text) {
         rollButton.setEnabled(enabled);
         rollButton.setText(text);
+        Color targetColor = (enabled && lastCurrentPlayer >= 0 && lastCurrentPlayer < playerColors.length)
+                ? BoardPanel.colorOf(playerColors[lastCurrentPlayer])
+                : GameScreen.PRIMARY;
+        if (rollButton instanceof GameScreen.ActionButton actionBtn) {
+            actionBtn.setButtonColor(targetColor);
+        } else {
+            rollButton.setBackground(targetColor);
+        }
+        rollButton.setForeground(Color.WHITE);
     }
-
     void setEndGameEnabled(boolean enabled) {
         endGameButton.setEnabled(enabled);
     }
 
     void refreshPlayers(int currentPlayer) {
         playersPanel.removeAll();
+        Color currentColor = BoardPanel.colorOf(playerColors[currentPlayer]);
+        dice.setActivePlayerColor(currentColor);
         turnLabel.setText(playerNames[currentPlayer] + "'s turn");
+        turnLabel.setForeground(currentColor.darker());
         for (int i = 0; i < playerNames.length; i++) {
             boolean current = i == currentPlayer;
-            JPanel chip = new GameScreen.GameCardPanel(
-                    current ? new Color(235, 240, 255) : LIGHT, 15);
+            Color pieceColor = BoardPanel.colorOf(playerColors[i]);
+            Color chipBg = current
+                    ? tint(pieceColor, pulseBright ? 0.84f : 0.91f)
+                    : LIGHT;
+            JPanel chip = new GameScreen.GameCardPanel(chipBg, 15) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    super.paintComponent(g);
+                    if (current) {
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                        g2.setColor(pieceColor);
+                        g2.setStroke(new BasicStroke(pulseBright ? 2.2f : 1.3f));
+                        g2.drawRoundRect(1, 1, getWidth() - 2, getHeight() - 2, 15, 15);
+                        g2.dispose();
+                    }
+                }
+            };
             chip.setLayout(new BorderLayout(9, 0));
             chip.setBorder(new EmptyBorder(3, 10, 3, 10));
             chip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 29));
             chip.setPreferredSize(new Dimension(285, 29));
-            Color pieceColor = BoardPanel.colorOf(playerColors[i]);
             JLabel dot = new JLabel("\u2022");
             dot.setFont(new Font("Dialog", Font.BOLD, 19));
             dot.setForeground(pieceColor);
@@ -241,11 +277,11 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
             JLabel name = new JLabel(playerNames[i]);
             name.setFont(new Font(
                     "Segoe UI", current ? Font.BOLD : Font.PLAIN, 13));
-            name.setForeground(GameScreen.INK);
+            name.setForeground(current ? pieceColor.darker() : GameScreen.INK);
             chip.add(name, BorderLayout.CENTER);
             if (current) {
                 JLabel playing = new JLabel("PLAYING");
-                playing.setForeground(GameScreen.PRIMARY);
+                playing.setForeground(pieceColor.darker());
                 playing.setFont(new Font("Segoe UI", Font.BOLD, 10));
                 chip.add(playing, BorderLayout.EAST);
             }
@@ -256,6 +292,13 @@ class GameSidebarPanel extends JPanel implements PropertyChangeListener {
         }
         playersPanel.revalidate();
         playersPanel.repaint();
+    }
+
+    private static Color tint(Color base, float factor) {
+        int r = Math.min(255, Math.round(base.getRed() * (1f - factor) + 255f * factor));
+        int g = Math.min(255, Math.round(base.getGreen() * (1f - factor) + 255f * factor));
+        int b = Math.min(255, Math.round(base.getBlue() * (1f - factor) + 255f * factor));
+        return new Color(r, g, b);
     }
 
     void setStatus(String text) {
