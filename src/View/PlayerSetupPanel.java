@@ -18,7 +18,7 @@ public class PlayerSetupPanel extends JPanel {
     final int numPlayers;
     private final String difficulty;
     private final JTextField[] nameFields;
-    private final JComboBox<String>[] colorSelectors;
+    private final String[] selectedColors;
     private JLabel errorLabel;
 
     static final Color NAVY = new Color(12, 20, 49);
@@ -34,9 +34,7 @@ public class PlayerSetupPanel extends JPanel {
         this.numPlayers = Math.max(2, Math.min(4, selectedPlayers));
         this.difficulty = difficulty == null ? "Easy" : difficulty;
         this.nameFields = new JTextField[this.numPlayers];
-        @SuppressWarnings("unchecked")
-        JComboBox<String>[] selectors = (JComboBox<String>[]) new JComboBox<?>[this.numPlayers];
-        this.colorSelectors = selectors;
+        this.selectedColors = new String[this.numPlayers];
         setLayout(new GridBagLayout());
         setOpaque(false);
         JPanel content = new JPanel(new GridLayout(1, 2, 28, 0));
@@ -193,23 +191,20 @@ public class PlayerSetupPanel extends JPanel {
         JPanel choices = new JPanel(new GridLayout(1, 4, 4, 0));
         choices.setOpaque(false);
         ColorChip[] chips = new ColorChip[COLOR_NAMES.length];
-        JComboBox<String> selector = new JComboBox<>(COLOR_NAMES);
-        selector.setSelectedIndex(index);
-        colorSelectors[index] = selector;
+        selectedColors[index] = COLOR_NAMES[index];
         for (int c = 0; c < COLOR_NAMES.length; c++) {
             final String color = COLOR_NAMES[c];
             ColorChip chip = new ColorChip(PLAYER_COLORS[c], color);
-            chip.addActionListener(e -> selector.setSelectedItem(color));
+            chip.addActionListener(e -> {
+                selectedColors[index] = color;
+                colorLabel.setText("COLOR  /  " + color.toUpperCase());
+                for (int k = 0; k < chips.length; k++) {
+                    chips[k].setSelectedColor(COLOR_NAMES[k].equals(color));
+                }
+            });
             choices.add(chip);
             chips[c] = chip;
         }
-        selector.addActionListener(e -> {
-            String selected = (String) selector.getSelectedItem();
-            colorLabel.setText("COLOR  /  " + selected.toUpperCase());
-            for (int c = 0; c < chips.length; c++) {
-                chips[c].setSelectedColor(COLOR_NAMES[c].equals(selected));
-            }
-        });
         chips[index].setSelectedColor(true);
         colorBlock.add(choices, BorderLayout.CENTER);
         row.add(colorBlock, BorderLayout.EAST);
@@ -227,8 +222,9 @@ public class PlayerSetupPanel extends JPanel {
         String[] colors = new String[numPlayers];
         for (int i = 0; i < numPlayers; i++) {
             names[i] = nameFields[i].getText().trim();
-            colors[i] = (String) colorSelectors[i].getSelectedItem();
+            colors[i] = selectedColors[i];
         }
+    
         String error =
                 GameController.validatePlayers(names, colors);
         if (error != null) {
