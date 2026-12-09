@@ -30,7 +30,7 @@ public class GameSetupScreen extends JFrame {
         setSize(1120, 690);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
-        setResizable(false);
+        setResizable(true);
         JPanel background = new SetupBackgroundPanel();
         background.setLayout(new GridBagLayout());
         JPanel layout = new JPanel(new GridLayout(1, 2, 28, 0));
@@ -113,7 +113,9 @@ public class GameSetupScreen extends JFrame {
         continueButton.addActionListener(e -> openPlayerDetails());
         backButton = new ActionButton("Back to Menu", false);
         backButton.addActionListener(e -> {
-            new MainMenuScreen().setVisible(true);
+            MainMenuScreen next = new MainMenuScreen();
+            GameScreen.applyWindowState(this, next);
+            next.setVisible(true);
             dispose();
         });
         actions.add(continueButton);
@@ -135,11 +137,11 @@ public class GameSetupScreen extends JFrame {
         if (count == null || difficulty == null) return;
         JFrame detailsFrame = new JFrame("Ludo - Player Setup");
         MainMenuScreen.applyAppIcon(detailsFrame);
-        detailsFrame.setSize(700, 600);
+        detailsFrame.setSize(1120, 690);
         detailsFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         detailsFrame.setLocationRelativeTo(null);
-        detailsFrame.setResizable(false);
         detailsFrame.setContentPane(new PlayerSetupPanel(count, difficulty));
+        GameScreen.applyWindowState(this, detailsFrame);
         detailsFrame.setVisible(true);
         dispose();
     }

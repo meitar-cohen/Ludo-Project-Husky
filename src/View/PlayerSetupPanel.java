@@ -57,9 +57,13 @@ public class PlayerSetupPanel extends JPanel {
     public void addNotify() {
         super.addNotify();
         Window window = SwingUtilities.getWindowAncestor(this);
-        if (window instanceof JFrame && window.getWidth() < 1100) {
-            window.setSize(1120, 690);
-            window.setLocationRelativeTo(null);
+        if (window instanceof JFrame) {
+            JFrame frame = (JFrame) window;
+            boolean isMaximized = (frame.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+            if (!isMaximized && frame.getWidth() < 1100) {
+                frame.setSize(1120, 690);
+                frame.setLocationRelativeTo(null);
+            }
         }
     }
 
@@ -134,7 +138,9 @@ public class PlayerSetupPanel extends JPanel {
         JButton backButton = new ActionButton("Back", false);
         backButton.addActionListener(e -> {
             Window window = SwingUtilities.getWindowAncestor(this);
-            new GameSetupScreen().setVisible(true);
+            GameSetupScreen next = new GameSetupScreen();
+            GameScreen.applyWindowState(window, next);
+            next.setVisible(true);
             if (window != null) window.dispose();
         });
         JButton startButton = new ActionButton("Start Game", true);
@@ -284,27 +290,17 @@ public class PlayerSetupPanel extends JPanel {
         if (threeDimensional) {
             // 3D: a short transition screen of the world, while the 3D board is built behind it
             WorldIntroScreen intro = new WorldIntroScreen(world);
-            frame.setContentPane(intro);
-            frame.setSize(1150, 800);
-            frame.setLocationRelativeTo(null);
-            frame.revalidate();
-            frame.repaint();
+            GameScreen.switchContentPane(frame, intro, 1150, 800);
             frame.setVisible(true);
             SwingUtilities.invokeLater(() -> {
                 GameScreen game = new GameScreen(gameController, difficulty, true, world);
                 intro.whenGameReady(() -> {
-                    frame.setContentPane(game);
-                    frame.revalidate();
-                    frame.repaint();
+                    GameScreen.switchContentPane(frame, game, 1150, 800);
                 });
             });
             return;
         }
-        frame.setContentPane(new GameScreen(gameController, difficulty, threeD, world));
-        frame.setSize(1150, 800);
-        frame.setLocationRelativeTo(null);
-        frame.revalidate();
-        frame.repaint();
+        GameScreen.switchContentPane(frame, new GameScreen(gameController, difficulty, threeD, world), 1150, 800);
         frame.setVisible(true);
     }
 
