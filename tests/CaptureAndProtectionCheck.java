@@ -1,3 +1,4 @@
+import java.awt.Color;
 import java.awt.Point;
 
 import Controller.GameController;
@@ -57,7 +58,7 @@ public final class CaptureAndProtectionCheck {
         System.out.println("PASS - single opponent piece is captured");
 
         for (SquareType type : new SquareType[]{
-                SquareType.STAR, SquareType.START, SquareType.ARROW, SquareType.SURPRISE}) {
+                SquareType.STAR, SquareType.START, SquareType.SURPRISE}) {
             Setup protectedSquare = sameSquare();
             Point position = protectedSquare.controller.getPieceBoardPosition(0, 0);
             protectedSquare.controller.addSpecialSquare(position, type, null, 0);
@@ -65,7 +66,33 @@ public final class CaptureAndProtectionCheck {
                     && protectedSquare.game.getPlayer(1).getPiece(0).isOnBoard(),
                     type + " square must protect the piece");
         }
-        System.out.println("PASS - star, start, arrow and surprise squares are protected");
+
+        // Own-colour arrow (Green = 0) protects the piece on it
+        Setup ownArrow = sameSquare();
+        Point ownArrowPos = ownArrow.controller.getPieceBoardPosition(0, 0);
+        ownArrow.controller.addSpecialSquare(ownArrowPos, SquareType.ARROW, new Color(40, 160, 75), 0);
+        check(ownArrow.controller.captureOpponentAt(0, 0) == null
+                && ownArrow.game.getPlayer(1).getPiece(0).isOnBoard(),
+                "Arrow matching the player's colour must protect the piece");
+
+        // Defender's own-colour arrow (Red = 3) protects the defender from capture
+        Setup defenderArrow = sameSquare();
+        Point defenderArrowPos = defenderArrow.controller.getPieceBoardPosition(0, 0);
+        defenderArrow.controller.addSpecialSquare(defenderArrowPos, SquareType.ARROW, new Color(220, 55, 55), 3);
+        check(defenderArrow.controller.captureOpponentAt(0, 0) == null
+                && defenderArrow.game.getPlayer(1).getPiece(0).isOnBoard(),
+                "Arrow matching the defending piece's colour must protect it");
+
+        // Another-colour arrow (Yellow = 1) behaves as a regular square and allows capture
+        Setup otherArrow = sameSquare();
+        Point otherArrowPos = otherArrow.controller.getPieceBoardPosition(0, 0);
+        otherArrow.controller.addSpecialSquare(otherArrowPos, SquareType.ARROW, new Color(235, 185, 20), 1);
+        int[] arrowCapture = otherArrow.controller.captureOpponentAt(0, 0);
+        check(arrowCapture != null && arrowCapture[0] == 1 && arrowCapture[1] == 0
+                && !otherArrow.game.getPlayer(1).getPiece(0).isOnBoard(),
+                "Arrow of another colour must behave like a regular square and allow capture");
+
+        System.out.println("PASS - star, start, surprise, and colour-dependent arrow protection");
 
         Setup other = sameSquare();
         other.controller.addSpecialSquare(

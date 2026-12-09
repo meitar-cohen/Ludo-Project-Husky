@@ -617,6 +617,45 @@ public class GameController {
     }
 
     /**
+     * SRS 3.2.4.3.2, 3.2.5.3.2 - an arrow is protected only when it matches the player's
+     * own colour; an arrow of another colour behaves as a regular square.
+     */
+    public boolean isProtectedSquareForPlayer(Point position, int playerIndex) {
+        SquareType type = getSpecialSquareType(position);
+        if (type == SquareType.STAR
+                || type == SquareType.START
+                || type == SquareType.SURPRISE) {
+            return true;
+        }
+        if (type == SquareType.ARROW) {
+            int arrowCorner = arrowOwnerCorner(position);
+            int playerCorner = cornerOf(game.getPlayer(playerIndex).getColor());
+            return arrowCorner >= 0 && arrowCorner == playerCorner;
+        }
+        return false;
+    }
+
+    private int arrowOwnerCorner(Point position) {
+        Color arrowColor = getSpecialSquareColor(position);
+        if (arrowColor != null) {
+            if (arrowColor.equals(new Color(40, 160, 75)) || arrowColor.equals(Color.GREEN)) {
+                return 0;
+            }
+            if (arrowColor.equals(new Color(235, 185, 20)) || arrowColor.equals(Color.YELLOW)) {
+                return 1;
+            }
+            if (arrowColor.equals(new Color(45, 95, 215)) || arrowColor.equals(Color.BLUE)) {
+                return 2;
+            }
+            if (arrowColor.equals(new Color(220, 55, 55)) || arrowColor.equals(Color.RED)) {
+                return 3;
+            }
+        }
+        int dir = getSpecialSquareDirection(position);
+        return (dir >= 0 && dir < CORNER_COLOR_NAMES.length) ? dir : -1;
+    }
+
+    /**
      * SRS 3.2.5.3.1 - the given piece has stopped on its square. A single piece of another
      * player on that square returns to its castle, unless the square is protected.
      *
@@ -624,12 +663,12 @@ public class GameController {
      */
     public int[] captureOpponentAt(int movingPlayer, int movingPiece) {
         Point position = getPieceBoardPosition(movingPlayer, movingPiece);
-        if (position == null || isProtectedSquare(position)) {
+        if (position == null || isProtectedSquareForPlayer(position, movingPlayer)) {
             return null;
         }
 
         for (int player = 0; player < game.getPlayerCount(); player++) {
-            if (player == movingPlayer) {
+            if (player == movingPlayer || isProtectedSquareForPlayer(position, player)) {
                 continue;
             }
             int found = -1;
@@ -650,6 +689,7 @@ public class GameController {
         }
         return null;
     }
+    
 
     // ------------------------------------------------------------------ Observer (Model <-> View bridge)
 

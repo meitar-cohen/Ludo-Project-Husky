@@ -49,11 +49,21 @@ public final class AdminAuthenticationCheck {
             } catch (IllegalStateException expected) { }
             check(login(restarted, "admin", good), "Original password changed");
             System.out.println("PASS - duplicate provisioning rejected and restart works");
+            AdminCredentials bundled = new AdminCredentials();
             try {
-                new AdminCredentials().create(wrong);
+                bundled.create(wrong);
                 throw new AssertionError("Bundled credentials can be overwritten");
             } catch (IllegalStateException expected) { }
-            System.out.println("PASS - bundled credentials are read-only");
+            char[] bundledPassword = "Admin123456789!!".toCharArray();
+            try {
+                check(login(bundled, "admin", bundledPassword),
+                        "Bundled admin credentials failed in isolated environment");
+                check(!login(bundled, "admin", wrong),
+                        "Bundled admin credentials accepted wrong password");
+            } finally {
+                Arrays.fill(bundledPassword, '\0');
+            }
+            System.out.println("PASS - bundled credentials are read-only and verified");
 
             Files.writeString(credentials, "version=1\niterations=invalid\n");
             try {

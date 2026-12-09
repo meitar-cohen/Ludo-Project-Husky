@@ -15,8 +15,10 @@ public final class SurpriseFinalRegressionCheck {
     public static void main(String[] args) throws Exception {
         // אימות שהבדיקות לא משנות את מאגר השאלות או פרטי המנהל.
         Path questions = QuestionRepository.getProjectCsvPath();
-        Path admin = Path.of(System.getProperty("user.home"),
-                ".ludo", "admin-auth.properties");
+        Path admin = Path.of("resources", "admin-auth.properties");
+        if (!Files.isRegularFile(admin)) {
+            throw new AssertionError("Bundled admin credentials are missing: " + admin);
+        }
         byte[] questionsBefore = readIfExists(questions);
         byte[] adminBefore = readIfExists(admin);
 
