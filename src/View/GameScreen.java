@@ -825,8 +825,9 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
     // ------------------------------------------------------------------
 
     /**
-     * SRS 3.2.8.3.2 - 3.2.8.3.3 - the game is over: the controller saves it to the history file.
-     * If saving fails, an error message is shown and the game continues normally.
+     * SRS 3.2.8.3.2 - 3.2.8.3.4 - the game is over: the controller saves it to the history file.
+     * If saving fails, the error is shown and the player can try again as many times as needed
+     * (the results stay in memory meanwhile), or go on to the end screen without saving.
      */
     private void handleGameOver() {
         if (gameOverHandled) {
@@ -836,9 +837,11 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
         turns.stopGameClock();
         GameSound.playWin();
         String error = turns.saveFinishedGame(history);
+        while (error != null && GameDialogs.askRetrySave(this, error)) {
+            error = turns.saveFinishedGame(history);
+        }
         if (error != null) {
             historyNote = error;
-            JOptionPane.showMessageDialog(this, error, "Game history", JOptionPane.ERROR_MESSAGE);
         } else if (turns.isSavedToHistory()) {
             historyNote = "This game was saved to the game history.";
         }
