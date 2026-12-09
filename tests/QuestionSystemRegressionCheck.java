@@ -90,8 +90,9 @@ public final class QuestionSystemRegressionCheck {
         Path csv = QuestionRepository.getProjectCsvPath();
         check(Files.isRegularFile(csv), "Question CSV is missing: " + csv);
 
-        Path credentials = Path.of(System.getProperty("user.home"),
-                ".ludo", "admin-auth.properties");
+        Path credentials = Path.of("resources", "admin-auth.properties");
+        check(Files.isRegularFile(credentials),
+                "Bundled admin credentials are missing: " + credentials);
         byte[] csvBefore = readIfExists(csv);
         byte[] credentialsBefore = readIfExists(credentials);
 
