@@ -27,7 +27,11 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.JTextArea;
+import javax.swing.JTextPane;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
@@ -55,7 +59,7 @@ public final class QuestionManagementScreen extends JFrame {
     private final DefaultTableModel model;
     private final JTable table;
     private final JLabel counter = new JLabel();
-    private final JTextArea preview = new JTextArea();
+    private final JTextPane preview = new JTextPane();
     private final JButton addButton = button("+ Add Question", true, false);
     private final JLabel bankStatus = label("Changes are saved immediately. Keep at least 30 questions.",
             12, Font.PLAIN, MUTED);
@@ -185,16 +189,16 @@ public final class QuestionManagementScreen extends JFrame {
         RoundedSurface previewCard = new RoundedSurface(LIGHT, 18);
         previewCard.setLayout(new BorderLayout(0, 9));
         previewCard.setBorder(new EmptyBorder(15, 19, 16, 19));
-        previewCard.setPreferredSize(new Dimension(980, 176));
+        previewCard.setPreferredSize(new Dimension(980, 192));
         previewCard.add(label("QUESTION & ANSWER PREVIEW", 12, Font.BOLD, BLUE),
                 BorderLayout.NORTH);
         preview.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         preview.setForeground(NAVY);
         preview.setOpaque(false);
         preview.setEditable(false);
-        preview.setFocusable(false);
-        preview.setLineWrap(true);
-        preview.setWrapStyleWord(true);
+        preview.setFocusable(true);
+        preview.getAccessibleContext().setAccessibleName("Question and answer preview");
+        preview.setMargin(new java.awt.Insets(0, 0, 0, 8));
         preview.setBorder(null);
         JScrollPane previewScroll = new JScrollPane(preview,
                 JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -333,18 +337,40 @@ public final class QuestionManagementScreen extends JFrame {
         boolean editable = controller.getManagementLoadWarnings().isEmpty();
         editButton.setEnabled(record != null && editable);
         deleteButton.setEnabled(record != null && editable);
-        if (record == null) {
-            preview.setText("Select a question to view its answers.");
-            return;
+        StyledDocument document = preview.getStyledDocument();
+        try {
+            document.remove(0, document.getLength());
+            if (record == null) {
+                appendPreview(document, "Select a question to view its answers.", MUTED, false, null);
+            } else {
+                appendPreview(document, record[ROW_TEXT] + "\n", NAVY, true, null);
+                int correct = Integer.parseInt(record[ROW_CORRECT]);
+                for (int i = 0; i < 4; i++) {
+                    boolean isCorrect = i == correct;
+                    String answer = (char) ('A' + i) + ". " + record[ROW_FIRST_ANSWER + i]
+                            + (isCorrect ? "  [CORRECT]" : "") + (i < 3 ? "\n" : "");
+                    appendPreview(document, answer, isCorrect ? new Color(20, 105, 70) : NAVY,
+                            isCorrect, isCorrect ? new Color(220, 244, 232) : null);
+                }
+            }
+            SimpleAttributeSet spacing = new SimpleAttributeSet();
+            StyleConstants.setSpaceBelow(spacing, 4);
+            document.setParagraphAttributes(0, document.getLength(), spacing, false);
+        } catch (BadLocationException ex) {
+            throw new IllegalStateException("Unable to render question preview", ex);
         }
-        StringBuilder summary = new StringBuilder(record[ROW_TEXT]).append("\n\n");
-        for (int i = 0; i < 4; i++) {
-            summary.append(i == Integer.parseInt(record[ROW_CORRECT]) ? "[CORRECT] " : "");
-            summary.append((char) ('A' + i)).append(". ")
-                    .append(record[ROW_FIRST_ANSWER + i]).append("\n");
-        }
-        preview.setText(summary.toString());
         preview.setCaretPosition(0);
+    }
+
+    private static void appendPreview(StyledDocument document, String text, Color color,
+            boolean bold, Color background) throws BadLocationException {
+        SimpleAttributeSet style = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(style, BODY.getFamily());
+        StyleConstants.setFontSize(style, 13);
+        StyleConstants.setForeground(style, color);
+        StyleConstants.setBold(style, bold);
+        if (background != null) StyleConstants.setBackground(style, background);
+        document.insertString(document.getLength(), text, style);
     }
 
     private void deleteSelected() {
