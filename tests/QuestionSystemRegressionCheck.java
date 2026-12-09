@@ -32,7 +32,7 @@ public final class QuestionSystemRegressionCheck {
                 QuestionRepository.getProjectCsvPath());
         List<Question> gameQuestions = QuestionRepository.loadProjectQuestions();
 
-        check(records.size() == 30, "Expected 30 records, found " + records.size());
+        check(records.size() == 40, "Expected 40 records, found " + records.size());
         check(gameQuestions.size() == records.size(),
                 "Game and administrator loaders returned different counts");
 
@@ -67,17 +67,16 @@ public final class QuestionSystemRegressionCheck {
             }
         }
 
-        check(easy == 10 && medium == 10 && hard == 10,
-                "Expected 10 questions in each difficulty; found "
+        check(easy == 13 && medium == 14 && hard == 13,
+                "Expected 13/14/13 questions by difficulty; found "
                         + easy + "/" + medium + "/" + hard);
 
         QuestionBank bank = new QuestionBank(gameQuestions);
-        check(bank.getTotalCount() == 30, "QuestionBank has incorrect total");
-        for (String level : new String[]{"easy", "medium", "hard"}) {
-            check(bank.getCountForDifficulty(level) == 10,
-                    "QuestionBank has incorrect count for " + level);
-        }
-        System.out.println("PASS - CSV and QuestionBank: 30 unique questions (10 per level)");
+        check(bank.getTotalCount() == 40, "QuestionBank has incorrect total");
+        check(bank.getCountForDifficulty("easy") == 13, "QuestionBank has incorrect count for easy");
+        check(bank.getCountForDifficulty("medium") == 14, "QuestionBank has incorrect count for medium");
+        check(bank.getCountForDifficulty("hard") == 13, "QuestionBank has incorrect count for hard");
+        System.out.println("PASS - CSV and QuestionBank: 40 unique questions (13 easy, 14 medium, 13 hard)");
         System.out.println("PASS - identifiers, four answers and correct answer indexes");
     }
 
