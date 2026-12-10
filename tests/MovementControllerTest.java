@@ -4,6 +4,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.awt.Color;
+
 import org.junit.Before;
 import org.junit.Test;
 
@@ -182,5 +184,115 @@ public class MovementControllerTest {
         board.addSpecialSquare(board.getPieceBoardPosition(GREEN, 0), SquareType.STAR, null, 0);
         assertNull(board.captureOpponentAt(GREEN, 0));
         assertTrue(game.getPlayer(RED).getPiece(0).isOnBoard());
+    }
+
+    @Test
+    public void takeOutActivePieceMovesPieceOntoBoardAndUpdatesCastle() {
+        turns.finishRoll(6, 0);
+        assertTrue(movement.takeOutActivePiece(0));
+        Piece piece = game.getPlayer(GREEN).getPiece(0);
+        assertTrue(piece.isOnBoard());
+        assertEquals(0, piece.getSteps());
+        assertEquals(Game.PIECES_PER_PLAYER - 1, game.getPiecesInCastle(GREEN));
+        assertEquals(Stage.ROLL, game.getStage());
+    }
+
+    @Test
+    public void takeOutRejectsPieceAlreadyOnBoard() {
+        place(GREEN, 0, 5);
+        turns.finishRoll(6, 0);
+        assertFalse(movement.canTakeOutActivePiece(0));
+        assertFalse(movement.takeOutActivePiece(0));
+        assertEquals(Stage.TAKE_OUT, game.getStage());
+    }
+
+    @Test
+    public void chooseBoardMoveInsteadOfTakeOutSwitchesStageToMove() {
+        place(GREEN, 0, 5);
+        game.setLastStepDie(6);
+        turns.finishRoll(6, 0);
+        assertTrue(movement.canChooseBoardMoveInsteadOfTakeOut());
+        assertTrue(movement.chooseBoardMoveInsteadOfTakeOut());
+        assertEquals(Stage.MOVE, game.getStage());
+    }
+
+    @Test
+    public void movePieceAdvancesPieceAndSetsStageBusy() {
+        place(GREEN, 0, 10);
+        turns.finishRoll(4, 0);
+        assertEquals(14, movement.validatePieceMove(0, 52));
+        assertTrue(movement.movePiece(0, 14, 52));
+        assertEquals(14, game.getPlayer(GREEN).getPiece(0).getSteps());
+        assertEquals(Stage.BUSY, game.getStage());
+    }
+
+    @Test
+    public void tryEnterHomePathEntersHomeWithRemainingSteps() {
+        place(GREEN, 0, 50);
+        turns.finishRoll(4, 0);
+        assertTrue(movement.tryEnterHomePath(0, 52));
+        Piece piece = game.getPlayer(GREEN).getPiece(0);
+        assertTrue(piece.isInHomePath());
+        assertEquals(2, piece.getSteps());
+        assertEquals(Stage.BUSY, game.getStage());
+    }
+
+    @Test
+    public void tryFinishPieceRequiresExactRollInHomePath() {
+        place(GREEN, 0, 4);
+        Piece piece = game.getPlayer(GREEN).getPiece(0);
+        piece.setInHomePath(true);
+        game.setStage(Stage.MOVE);
+
+        game.setLastStepDie(3);
+        assertFalse(movement.tryFinishPiece(0, 6));
+        assertFalse(piece.isFinished());
+
+        game.setLastStepDie(2);
+        assertTrue(movement.tryFinishPiece(0, 6));
+        assertTrue(piece.isFinished());
+        assertEquals(Stage.BUSY, game.getStage());
+    }
+
+    @Test
+    public void sendPieceToCastleReturnsBoardPieceAndIgnoresHomePathPiece() {
+        place(RED, 0, 15);
+        place(RED, 1, 2);
+        game.getPlayer(RED).getPiece(1).setInHomePath(true);
+        int castleBefore = game.getPiecesInCastle(RED);
+
+        assertTrue(movement.sendPieceToCastle(RED, 0));
+        assertFalse(game.getPlayer(RED).getPiece(0).isOnBoard());
+        assertEquals(0, game.getPlayer(RED).getPiece(0).getSteps());
+        assertEquals(castleBefore + 1, game.getPiecesInCastle(RED));
+
+        assertFalse(movement.sendPieceToCastle(RED, 1));
+        assertTrue(game.getPlayer(RED).getPiece(1).isOnBoard());
+    }
+
+    @Test
+    public void moveOpponentPieceBackStopsBeforeDoubleBlock() {
+        redPieceAt(25);
+        movement.setBlockResolver((player, piece, from, to) -> 24);
+        assertEquals(24, movement.moveOpponentPieceBack(RED, 0, 5));
+        assertEquals(24, game.getPlayer(RED).getPiece(0).getSteps());
+    }
+
+    @Test
+    public void pieceOnOwnColorArrowIsProtectedFromCapture() {
+        GameController board = piecesOnTheSameSquare();
+        board.addSpecialSquare(board.getPieceBoardPosition(GREEN, 0), SquareType.ARROW, Color.RED, 3);
+        assertNull(board.captureOpponentAt(GREEN, 0));
+        assertTrue(game.getPlayer(RED).getPiece(0).isOnBoard());
+    }
+
+    @Test
+    public void pieceOnOtherColorArrowCanBeCaptured() {
+        GameController board = piecesOnTheSameSquare();
+        board.addSpecialSquare(board.getPieceBoardPosition(GREEN, 0), SquareType.ARROW, Color.YELLOW, 1);
+        int[] captured = board.captureOpponentAt(GREEN, 0);
+        assertNotNull(captured);
+        assertEquals(RED, captured[0]);
+        assertFalse(game.getPlayer(RED).getPiece(0).isOnBoard());
     }
 }
