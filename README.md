@@ -1,7 +1,5 @@
 # Ludo-Software-Engineering-Project
-Educational Ludo game developed in Java, integrating Software Engineering and QA concepts
+Educational Ludo game developed in Java, integrating Software Engineering and QA concepts.
 
-## Iteration 2
-
-- There is a TestRunner (`tests/TestRunner.java`) for running the tests.
+- Run `tests/AllJUnitTests.java` for the JUnit suite and `tests/TestRunner.java` for the automated checks.
 - The login details for the question management screen are in the iteration report.
