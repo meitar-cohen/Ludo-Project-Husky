@@ -226,7 +226,7 @@ public class QuickRulesDialog extends JDialog {
         grid.add(symbolCard(SquareType.START, BoardPanel.BLUE, "Start Square (#)",
                 "Protected: entry cell in your color on a 6."));
         grid.add(symbolCard(SquareType.ARROW, BoardPanel.GREEN, "Arrow Square",
-                "Protected: own-color arrow moves to next inner ring."));
+                "Own color: protected & moves to next ring; other color: regular square."));
         grid.add(symbolCard(null, BoardPanel.GREEN, "Home Path & GOAL",
                 "Protected: private path (Step Die only, exact finish)."));
         grid.add(symbolCard(SquareType.QUESTION, BoardPanel.Q_EASY, "Easy Question (?)",
