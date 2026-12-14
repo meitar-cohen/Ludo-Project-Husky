@@ -10,6 +10,10 @@ import java.io.OutputStreamWriter;
 import java.io.RandomAccessFile;
 import java.io.Writer;
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 
 import Model.Game;
@@ -38,6 +43,10 @@ public class HistoryController {
             + "1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,"
             + "game_duration(HH:MM:SS)";
 
+    private static final List<String> DIFFICULTIES = List.of("easy", "medium", "hard");
+    private static final DateTimeFormatter TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/uuuu;HH:mm:ss").withResolverStyle(ResolverStyle.STRICT);
+
     // Several copies of the game may run at once (also threads of this one), and they all write to
     // the same history file. Every read and write of the file happens under two locks: this one
     // for the threads of this program, and an operating-system lock on a ".lock" file next to the
@@ -47,6 +56,8 @@ public class HistoryController {
 
     private final File historyFile;
     private volatile int skippedRows;
+    // the highest gameID in the file, damaged rows included, so a new game never reuses one
+    private int highestGameId;
     private volatile String lastError;
     private volatile List<GameRecord> loadedHistory = Collections.emptyList();
 
@@ -88,9 +99,9 @@ public class HistoryController {
             // reading the last id and adding the row is one step: no other copy of the game can
             // add a row in between, so two games never get the same id
             withFileLock(true, () -> {
-                int nextId = getNextGameId(readGamesUnlocked());
+                readGamesUnlocked(); // finds highestGameId, damaged rows included
                 appendRecordUnlocked(new GameRecord(
-                        nextId,
+                        highestGameId + 1,
                         toFileDifficulty(game.getDifficulty()),
                         formatTimestamp(new Date()),
                         names,
@@ -105,7 +116,10 @@ public class HistoryController {
         }
     }
 
-    /** SRS 3.2.8.3.4 - the saved games, newest first, skipping rows that cannot be read. */
+    /**
+     * SRS 3.2.8.3.4 - the saved games, newest first. Damaged rows (also a wrong difficulty, date,
+     * duration or place names) are skipped and counted in {@link #getSkippedRows()}.
+     */
     public List<GameRecord> loadHistory() {
         lastError = null;
         try {
@@ -189,14 +203,6 @@ public class HistoryController {
         return String.format("%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60);
     }
 
-    private static int getNextGameId(List<GameRecord> games) {
-        int nextId = 1;
-        for (GameRecord game : games) {
-            nextId = Math.max(nextId, game.getGameId() + 1);
-        }
-        return nextId;
-    }
-
     public List<GameRecord> readGames() throws IOException {
         // reading never has to create anything: if the lock file cannot be made, read without it
         return withFileLock(false, this::readGamesUnlocked);
@@ -205,6 +211,7 @@ public class HistoryController {
     private List<GameRecord> readGamesUnlocked() throws IOException {
         List<GameRecord> games = new ArrayList<>();
         skippedRows = 0;
+        highestGameId = 0;
         if (!historyFile.exists()) {
             return games;
         }
@@ -228,8 +235,10 @@ public class HistoryController {
                 GameRecord record = parseRow(line);
                 if (record == null) {
                     skippedRows++;
+                    highestGameId = Math.max(highestGameId, readGameId(splitCsv(line)));
                 } else {
                     games.add(record);
+                    highestGameId = Math.max(highestGameId, record.getGameId());
                 }
             }
         }
@@ -263,26 +272,74 @@ public class HistoryController {
         }
     }
 
+    /**
+     * SRS 3.2.8.3.3 - 3.2.8.3.4 - one row of the file, or null when the row is damaged:
+     * not 8 columns, a gameID that is not a positive number, a difficulty that is not
+     * easy / medium / hard, a timestamp that is not a real DD/MM/YYYY;HH:MM:SS date and time,
+     * a duration that is not HH:MM:SS, or names that are not 2-4 players by place.
+     */
     private static GameRecord parseRow(String line) {
         List<String> fields = splitCsv(line);
         if (fields.size() != 8) {
             return null;
         }
-        int id;
-        try {
-            id = Integer.parseInt(fields.get(0).trim());
-        } catch (NumberFormatException exception) {
-            return null;
-        }
+        int id = readGameId(fields);
         String difficulty = fields.get(1).trim();
-        if (difficulty.isEmpty() || fields.get(3).trim().isEmpty()) {
-            return null;
-        }
+        String timestamp = fields.get(2).trim();
+        String duration = fields.get(7).trim();
         String[] places = {
             fields.get(3), fields.get(4), fields.get(5), fields.get(6)
         };
-        return new GameRecord(id, difficulty, fields.get(2),
-                places, fields.get(7));
+        if (id <= 0 || !isValidDifficulty(difficulty) || !isValidTimestamp(timestamp)
+                || !isValidDuration(duration) || !isValidPlaces(places)) {
+            return null;
+        }
+        return new GameRecord(id, difficulty, timestamp, places, duration);
+    }
+
+    /** The gameID in the first column, or 0 when it is not a whole number. */
+    private static int readGameId(List<String> fields) {
+        try {
+            return Integer.parseInt(fields.get(0).trim());
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
+    }
+
+    private static boolean isValidDifficulty(String difficulty) {
+        return DIFFICULTIES.contains(difficulty.toLowerCase(Locale.ROOT));
+    }
+
+    /** A real date and time, e.g. 31/02/2026 or 25:00:00 is rejected. A space after ';' is allowed. */
+    private static boolean isValidTimestamp(String timestamp) {
+        try {
+            LocalDateTime.parse(timestamp.replaceFirst(";\\s+", ";"), TIMESTAMP_FORMAT);
+            return true;
+        } catch (DateTimeParseException exception) {
+            return false;
+        }
+    }
+
+    /** HH:MM:SS with minutes and seconds below 60 (a game over 99 hours has more hour digits). */
+    private static boolean isValidDuration(String duration) {
+        return duration.matches("\\d{2,}:[0-5]\\d:[0-5]\\d");
+    }
+
+    /** At least the 1st and 2nd place have a name, and no empty place comes before a used one. */
+    private static boolean isValidPlaces(String[] places) {
+        int used = 0;
+        for (String name : places) {
+            if (name.trim().isEmpty()) {
+                break;
+            }
+            used++;
+        }
+        for (int i = used; i < places.length; i++) {
+            if (!places[i].trim().isEmpty()) {
+                return false;
+            }
+        }
+        return used >= 2;
     }
 
     private static void ensureFileExists(File file) throws IOException {

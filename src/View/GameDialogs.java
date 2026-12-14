@@ -71,6 +71,47 @@ public final class GameDialogs {
         return confirmed[0];
     }
 
+    /**
+     * SRS 3.2.8.3.4 - the finished game could not be saved to the history file.
+     * Returns true when the user wants to try saving again, false to go on without saving
+     * (also when the dialog is closed). The results of the game are kept until then.
+     */
+    public static boolean askRetrySave(Component parent, String error) {
+        final JDialog dialog = createDialog(parent, 640, 350);
+        final boolean[] retry = {false};
+        JPanel card = createCard(dialog, "Game not saved");
+        JPanel message = new JPanel(new BorderLayout(0, 6));
+        message.setOpaque(false);
+        message.add(messageRow("!", "<html>The game could not be saved to the history.<br>"
+                + "Your results are kept. Try again?</html>", true), BorderLayout.NORTH);
+        JLabel details = new JLabel("<html><body style='width:470px'>" + escapeHtml(error)
+                + "</body></html>");
+        details.setForeground(new Color(100, 111, 162));
+        details.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        message.add(details, BorderLayout.CENTER);
+        card.add(message, BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new GridLayout(1, 2, 12, 0));
+        buttons.setOpaque(false);
+        JButton again = new PillButton("Try again", true);
+        again.addActionListener(e -> {
+            retry[0] = true;
+            dialog.dispose();
+        });
+        JButton skip = new PillButton("Continue without saving", false);
+        skip.addActionListener(e -> dialog.dispose());
+        buttons.add(again);
+        buttons.add(skip);
+        card.add(buttons, BorderLayout.SOUTH);
+        dialog.setContentPane(card);
+        dialog.setLocationRelativeTo(parent);
+        dialog.setVisible(true);
+        return retry[0];
+    }
+
+    private static String escapeHtml(String text) {
+        return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private static JDialog createDialog(Component parent, int width, int height) {
         Window owner = SwingUtilities.getWindowAncestor(parent);
         final JDialog dialog = new JDialog(owner, Dialog.ModalityType.APPLICATION_MODAL);

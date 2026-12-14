@@ -17,10 +17,10 @@ import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JToggleButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -63,6 +63,9 @@ public final class QuestionManagementScreen extends JFrame {
             12, Font.PLAIN, MUTED);
     private final JButton editButton = button("Edit", false, false);
     private final JButton deleteButton = button("Delete", false, true);
+    private final String[] filterLevels = {"ALL", "EASY", "MEDIUM", "HARD"};
+    private final JToggleButton[] filterButtons = new JToggleButton[filterLevels.length];
+    private String activeFilter = "ALL";
 
     /** בכניסה רגילה משתמשים בנתיב המאגר של הפרויקט. */
     public QuestionManagementScreen() throws IOException {
@@ -175,6 +178,45 @@ public final class QuestionManagementScreen extends JFrame {
 
     private JPanel createMiddle() {
         JPanel middle = clearPanel(new BorderLayout(0, 14));
+
+        JPanel filterBar = clearPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        filterBar.add(label("DIFFICULTY FILTER:", 12, Font.BOLD, MUTED));
+        ButtonGroup filterGroup = new ButtonGroup();
+        String[] displayLabels = {"All", "Easy", "Medium", "Hard"};
+        for (int i = 0; i < filterLevels.length; i++) {
+            final String levelKey = filterLevels[i];
+            JToggleButton filterBtn = new JToggleButton(displayLabels[i]);
+            filterBtn.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            filterBtn.setFocusPainted(false);
+            filterBtn.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            filterBtn.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(215, 224, 240)),
+                    new EmptyBorder(6, 14, 6, 14)));
+            Runnable syncFilterStyle = () -> {
+                boolean selected = filterBtn.isSelected();
+                filterBtn.setBackground(selected ? BLUE : LIGHT);
+                filterBtn.setForeground(selected ? Color.WHITE : NAVY);
+                filterBtn.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(selected ? BLUE : new Color(215, 224, 240)),
+                        new EmptyBorder(6, 14, 6, 14)));
+            };
+            filterBtn.addChangeListener(e -> syncFilterStyle.run());
+            filterBtn.addActionListener(e -> {
+                activeFilter = levelKey;
+                String[] current = selectedRecord();
+                int keepId = current != null ? Integer.parseInt(current[ROW_ID]) : -1;
+                refresh(keepId);
+            });
+            filterGroup.add(filterBtn);
+            filterButtons[i] = filterBtn;
+            filterBar.add(filterBtn);
+            if (i == 0) {
+                filterBtn.setSelected(true);
+            }
+            syncFilterStyle.run();
+        }
+        middle.add(filterBar, BorderLayout.NORTH);
+
         JScrollPane scroll = new JScrollPane(table,
                 JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
@@ -289,7 +331,15 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private void refresh(int selectedId) {
-        List<String[]> records = controller.getQuestionRows();
+        List<String[]> allRecords = controller.getQuestionRows();
+        List<String[]> records = new java.util.ArrayList<>();
+        for (String[] record : allRecords) {
+            String difficulty = record[ROW_DIFFICULTY] == null
+                    ? "" : record[ROW_DIFFICULTY].trim().toUpperCase();
+            if ("ALL".equals(activeFilter) || activeFilter.equals(difficulty)) {
+                records.add(record);
+            }
+        }
         model.setRowCount(0);
         for (String[] record : records) {
             String text = record[ROW_TEXT].replace('\n', ' ').replace('\r', ' ');
@@ -298,7 +348,9 @@ public final class QuestionManagementScreen extends JFrame {
                     Character.toString((char) ('A' + Integer.parseInt(record[ROW_CORRECT]))),
                     record[ROW_PATTERN]});
         }
-        counter.setText(records.size() + " QUESTIONS");
+        counter.setText(records.size() + ("ALL".equals(activeFilter)
+                ? " QUESTIONS"
+                : " " + activeFilter + " QUESTIONS"));
         List<String> warnings = controller.getManagementLoadWarnings();
         if (!warnings.isEmpty()) {
             bankStatus.setText("Warning: " + warnings.size() + " invalid CSV record(s) skipped. Read-only; repair and reopen.");

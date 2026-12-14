@@ -5,11 +5,22 @@ import Enums.Stage;
 import Model.Game;
 import Model.GameRecord;
 import Model.Player;
+import View.GameScreen;
 
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Window;
 import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.SwingUtilities;
 
 /**
  * SRS 3.2.8.3.1 - 3.2.8.3.4 - saving and reading the game history file.
@@ -26,6 +37,95 @@ public class GameHistoryCheck {
 
     private static String read(File file) throws Exception {
         return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private static JButton findButton(Container container, String text) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JButton button && text.equals(button.getText())) {
+                return button;
+            }
+            if (child instanceof Container nested) {
+                JButton found = findButton(nested, text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasLabel(Container container, String text) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JLabel label && label.getText() != null
+                    && label.getText().contains(text)) {
+                return true;
+            }
+            if (child instanceof Container nested && hasLabel(nested, text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Waits for a shown "Game not saved" dialog other than {@code previous}. */
+    private static JDialog waitForRetryDialog(JDialog previous) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            for (Window window : Window.getWindows()) {
+                if (window instanceof JDialog dialog && dialog != previous && dialog.isShowing()
+                        && findButton(dialog, "Try again") != null) {
+                    return dialog;
+                }
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("the dialog to try saving again was not shown");
+    }
+
+    private static void waitUntil(boolean[] flag) throws InterruptedException {
+        for (int i = 0; i < 200 && !flag[0]; i++) {
+            Thread.sleep(50);
+        }
+        check("the end of the game was handled", flag[0]);
+    }
+
+    /**
+     * Ends a two-player game on a game screen whose history file cannot be written (a folder is in
+     * its place). handleGameOver runs on the Swing thread and waits in the dialog; the caller
+     * answers the dialog. Returns {game, screen, handled flag}.
+     */
+    private static Object[] endGameWithBlockedHistory(File historyFile) throws Exception {
+        Game game = new Game(TestPlayers.of(new String[] {"Ann", "Bob"},
+                new String[] {"Red", "Blue"}), "Easy");
+        GameController turns = TestPlayers.controllerFor(game, new MovementController(game));
+        GameScreen[] screen = new GameScreen[1];
+        SwingUtilities.invokeAndWait(() -> {
+            screen[0] = new GameScreen(turns, "Easy");
+            new JFrame().setContentPane(screen[0]);
+        });
+        Field history = GameScreen.class.getDeclaredField("history");
+        history.setAccessible(true);
+        history.set(screen[0], TestPlayers.historyFor(historyFile));
+        Method handleGameOver = GameScreen.class.getDeclaredMethod("handleGameOver");
+        handleGameOver.setAccessible(true);
+        turns.startGameClock();
+        game.setPlayerFinished(0, true);
+        boolean[] handled = {false};
+        SwingUtilities.invokeLater(() -> {
+            try {
+                turns.getTurnController().passTurn();
+                handleGameOver.invoke(screen[0]);
+                handled[0] = true;
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        return new Object[] {game, screen[0], handled};
+    }
+
+    private static String historyNote(GameScreen screen) throws ReflectiveOperationException {
+        Field note = GameScreen.class.getDeclaredField("historyNote");
+        note.setAccessible(true);
+        return (String) note.get(screen);
     }
 
     public static void main(String[] args) throws Exception {
@@ -137,6 +237,86 @@ public class GameHistoryCheck {
                 result.get(0).getGameId() == 3
                 && loadedHistory.getSkippedRows() == 2);
 
+        // 10. SRS 3.2.8.3.4 - שורה עם רמת קושי, תאריך, משך או שמות לא תקינים מדולגת
+        File invalid = new File(dir, "invalid.csv");
+        Files.write(invalid.toPath(), (HistoryController.HISTORY_HEADER + "\r\n"
+                + "1,Hard,19/10/2026; 12:01:00,Mor,Noy,,,01:05:04\r\n"     // valid: capital letter, space after ';'
+                + "20,expert,19/10/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"   // no such difficulty
+                + "3,,19/10/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"          // empty difficulty
+                + "4,easy,29/02/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"      // 2026 has no 29 February
+                + "5,easy,19/10/2026;25:00:00,Mor,Noy,,,01:05:04\r\n"      // no such hour
+                + "6,easy,2026-10-19 12:01:00,Mor,Noy,,,01:05:04\r\n"      // another date format
+                + "7,easy,19/10/2026;12:01:00,Mor,Noy,,,01:65:04\r\n"      // 65 minutes
+                + "8,easy,19/10/2026;12:01:00,Mor,Noy,,,abc\r\n"           // duration is not a time
+                + "9,easy,19/10/2026;12:01:00,Mor,,,,01:05:04\r\n"         // one player only
+                + "10,easy,19/10/2026;12:01:00,Mor,,Safa,,01:05:04\r\n"    // empty 2nd place before the 3rd
+                + "0,easy,19/10/2026;12:01:00,Mor,Noy,,,01:05:04\r\n"      // gameID 0
+                + "11,medium,01/01/2026;00:00:00,A,B,C,D,00:00:00\r\n"     // valid
+                + "12,hard,29/02/2028;23:59:59,A,B,C,,100:00:00\r\n")      // valid: leap day, long game
+                .getBytes(StandardCharsets.UTF_8));
+        HistoryController invalidHistory = TestPlayers.historyFor(invalid);
+        List<GameRecord> valid = invalidHistory.loadHistory();
+        check("rows with a wrong difficulty, date, duration or names are skipped",
+                valid.size() == 3 && invalidHistory.getSkippedRows() == 10
+                && invalidHistory.getLoadedHistorySize() == 3);
+        check("only the valid rows reach the history screen, newest first",
+                invalidHistory.getLoadedGameId(0) == 12 && invalidHistory.getLoadedGameId(1) == 11
+                && invalidHistory.getLoadedGameId(2) == 1
+                && "Hard".equals(HistoryController.toDisplayDifficulty(
+                        invalidHistory.getLoadedGameDifficulty(2))));
+
+        // 11. משחק חדש לא מקבל gameID של שורה שדולגה
+        Game afterInvalid = new Game(TestPlayers.of(new String[] {"A", "B"},
+                new String[] {"Red", "Blue"}), "Easy");
+        GameController afterInvalidTurns = TestPlayers.controllerFor(
+                afterInvalid, new MovementController(afterInvalid));
+        afterInvalidTurns.startGameClock();
+        check("save next to damaged rows succeeds",
+                invalidHistory.saveFinishedGame(afterInvalid, afterInvalidTurns) == null);
+        List<GameRecord> afterSave = invalidHistory.readGames();
+        GameRecord newest = afterSave.get(afterSave.size() - 1);
+        check("a new game does not reuse the gameID of a skipped row",
+                afterSave.size() == 4 && newest.getGameId() == 21
+                && "easy".equals(newest.getDifficulty()));
+
+        // 12. SRS 3.2.8.3.4 - שמירה שנכשלה בסוף המשחק: הודעת שגיאה, ואפשר לנסות שוב
+        File retryFile = new File(new File(dir, "retry"), "history.csv");
+        check("block the history file with a folder", retryFile.mkdirs());
+        Object[] first = endGameWithBlockedHistory(retryFile);
+        Game retryGame = (Game) first[0];
+        JDialog failed = waitForRetryDialog(null);
+        check("the failed save shows the error and keeps the results",
+                hasLabel(failed, "could not be saved") && !retryGame.isSavedToHistory()
+                && retryGame.getStage() == Stage.DONE);
+        check("remove the blocking folder", retryFile.delete());
+        JButton tryAgain = findButton(failed, "Try again");
+        SwingUtilities.invokeLater(tryAgain::doClick);
+        waitUntil((boolean[]) first[2]);
+        List<GameRecord> retried = TestPlayers.historyFor(retryFile).readGames();
+        check("try again saves the same game once",
+                retryGame.isSavedToHistory() && retried.size() == 1
+                && "Ann".equals(retried.get(0).getWinner()) && "Bob".equals(retried.get(0).getPlaceNames()[1]));
+        check("the end screen says the game was saved",
+                "This game was saved to the game history.".equals(historyNote((GameScreen) first[1])));
+
+        // 13. ניסיון חוזר שנכשל שוב מציג את ההודעה שוב; אפשר להמשיך בלי לשמור
+        File stillBlocked = new File(new File(dir, "blocked-again"), "history.csv");
+        check("block the second history file", stillBlocked.mkdirs());
+        Object[] second = endGameWithBlockedHistory(stillBlocked);
+        JDialog firstTry = waitForRetryDialog(null);
+        JButton againButton = findButton(firstTry, "Try again");
+        SwingUtilities.invokeLater(againButton::doClick);
+        JDialog secondTry = waitForRetryDialog(firstTry);
+        check("a retry that fails again asks again", !((boolean[]) second[2])[0]);
+        JButton skip = findButton(secondTry, "Continue without saving");
+        SwingUtilities.invokeLater(skip::doClick);
+        waitUntil((boolean[]) second[2]);
+        String note = historyNote((GameScreen) second[1]);
+        check("continue without saving keeps the error for the end screen",
+                !((Game) second[0]).isSavedToHistory() && stillBlocked.isDirectory()
+                && note.startsWith("The game could not be saved"));
+
         System.out.println("All game history checks passed.");
+        System.exit(0);
     }
 }
