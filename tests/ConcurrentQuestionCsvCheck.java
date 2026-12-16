@@ -158,7 +158,7 @@ public final class ConcurrentQuestionCsvCheck {
         Process holder = new ProcessBuilder(java(), "-cp", System.getProperty("java.class.path"),
                 "ConcurrentQuestionCsvCheck", "hold", csv.toString(), "9000").redirectErrorStream(true).start();
         var out = new java.io.BufferedReader(new java.io.InputStreamReader(holder.getInputStream(), StandardCharsets.UTF_8));
-        check("LOCKED".equals(out.readLine()), "another copy holds the question file");
+        check(waitForLocked(out), "another copy holds the question file");
         long start = System.nanoTime();
         boolean refused = false;
         try {
@@ -221,5 +221,20 @@ public final class ConcurrentQuestionCsvCheck {
 
     private static String java() {
         return System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
+    }
+
+    /**
+     * Waits for the "LOCKED" line of the holding copy. The JVM can print notes before it (for
+     * example "Picked up JAVA_TOOL_OPTIONS" when that variable is set on the computer), and the
+     * holder's error output is merged into its output, so those lines are skipped.
+     */
+    private static boolean waitForLocked(java.io.BufferedReader out) throws IOException {
+        String line;
+        while ((line = out.readLine()) != null) {
+            if (line.trim().equals("LOCKED")) {
+                return true;
+            }
+        }
+        return false;
     }
 }
