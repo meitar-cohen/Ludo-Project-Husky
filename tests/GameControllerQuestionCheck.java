@@ -215,9 +215,13 @@ public class GameControllerQuestionCheck {
         Path csv = QuestionRepository.getProjectCsvPath();
         Files.createDirectories(csv.getParent());
         GameController controller = GameController.getInstance();
-        expectStartupFailure("Unable to load");
+        // A missing question file is created with only its header row, and a Medium game,
+        // which has question squares, is still rejected because the new bank is empty.
+        expectStartupFailure("at least 30 valid questions");
         check(!controller.hasGame(), "Missing CSV left an initialized game");
-        System.out.println("PASS - Missing CSV rejected before game initialization");
+        check(Files.isRegularFile(csv) && QuestionRepository.loadFromCsv(csv).isEmpty(),
+                "Missing CSV was not created with only its header row");
+        System.out.println("PASS - Missing CSV is created empty and Medium is rejected before game initialization");
 
         Files.writeString(csv, fixture(30, true) + "31,broken\n");
         GameController started = GameController.createNewGame(new String[]{"A", "B"},
@@ -239,7 +243,7 @@ public class GameControllerQuestionCheck {
         Files.writeString(csv, fixture(30, true) + "\"unclosed quote");
         expectStartupFailure("Unable to load");
         Files.delete(csv);
-        expectStartupFailure("Unable to load");
+        expectStartupFailure("at least 30 valid questions");
         check(controller.getPlayerCount() == 2 && "Easy".equals(controller.getDifficulty())
                 && previousQuestion.equals(controller.getQuestionText())
                 && controller.getQuestionLoadWarnings().size() == 1,
@@ -252,30 +256,102 @@ public class GameControllerQuestionCheck {
         check(controller.getPlayerCount() == 3 && controller.getQuestionLoadWarnings().isEmpty(),
                 "Valid restart failed or warnings were not cleared");
         System.out.println("PASS - Valid restart clears previous warnings and accepts more than 30 questions");
+
+        checkEasyNeedsNoQuestions(csv, controller);
+    }
+
+    // SRS 3.2.2.3.2: an Easy board has no question squares, so the question bank never blocks it.
+    private static void checkEasyNeedsNoQuestions(Path csv, GameController controller) throws Exception {
+        Files.delete(csv);
+        GameController easy = GameController.createNewGame(new String[]{"F", "G"},
+                new String[]{"Red", "Blue"}, "Easy");
+        check(easy == controller && controller.hasGame() && "Easy".equals(controller.getDifficulty()),
+                "Easy game without a question file was rejected");
+        check(Files.isRegularFile(csv) && QuestionRepository.loadFromCsv(csv).isEmpty(),
+                "Easy game did not create the missing question file");
+        try {
+            controller.selectQuestion("easy");
+            throw new AssertionError("A question was selected without a question bank");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().contains("No questions"), "Unexpected error: " + expected.getMessage());
+        }
+        System.out.println("PASS - Easy starts without a question file and creates it");
+
+        Files.writeString(csv, fixture(30, true) + "\"unclosed quote");
+        GameController.createNewGame(new String[]{"F", "G"}, new String[]{"Red", "Blue"}, "Easy");
+        check(controller.hasGame() && controller.getQuestionLoadWarnings().isEmpty(),
+                "Easy game was blocked by an unreadable question file");
+        check(Files.readString(csv).endsWith("\"unclosed quote"), "Unreadable question file was overwritten");
+        System.out.println("PASS - Easy starts with an unreadable question file and leaves it unchanged");
+
+        // A file that was emptied in a text editor (only a BOM, spaces or empty lines) counts as empty.
+        Files.write(csv, new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '\n', ' ', '\n'});
+        GameController.createNewGame(new String[]{"F", "G"}, new String[]{"Red", "Blue"}, "Easy");
+        check(controller.hasGame() && QuestionRepository.loadFromCsv(csv).isEmpty(),
+                "Easy game with a blank question file failed or the header row was not written");
+        Files.write(csv, new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
+        try {
+            GameController.createNewGame(new String[]{"F", "G"}, new String[]{"Red", "Blue"}, "Medium");
+            throw new AssertionError("Medium game started with a blank question file");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().contains("at least 30 valid questions"),
+                    "Blank file was reported as damaged: " + expected.getMessage());
+        }
+        System.out.println("PASS - Blank question file (BOM, spaces) is treated as empty, not as damaged");
+
+        Files.writeString(csv, fixture(30, true) + "\"unclosed quote");
+        try {
+            GameController.createNewGame(new String[]{"F", "G"}, new String[]{"Red", "Blue"}, "Medium");
+            throw new AssertionError("Medium game started with a damaged question file");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().contains("Unable to load") && expected.getMessage().contains("damaged"),
+                    "Damaged file message is unclear: " + expected.getMessage());
+        }
+        System.out.println("PASS - Damaged question file: Medium shows a clear message");
+
+        Files.writeString(csv, fixture(12, true));
+        GameController.createNewGame(new String[]{"F", "G"}, new String[]{"Red", "Blue"}, "Easy");
+        check(controller.hasGame() && "Easy".equals(controller.getDifficulty()), "Easy rejected a small bank");
+        try {
+            GameController.createNewGame(new String[]{"F", "G"}, new String[]{"Red", "Blue"}, "Hard");
+            throw new AssertionError("Hard game started with 12 questions");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().contains("at least 30 valid questions"),
+                    "Unexpected Hard error: " + expected.getMessage());
+        }
+        check("Easy".equals(controller.getDifficulty()), "Rejected Hard game replaced the Easy game");
+        System.out.println("PASS - Small bank: Easy starts, Hard is rejected without resetting the game");
     }
 
     // בדיקת ממשק אמיתית: הקובץ הזמני מבודד מהמאגר המקורי כמו בבדיקות הבקר.
     private static void checkUiStartupFixtures() throws Exception {
         Path csv = QuestionRepository.getProjectCsvPath();
         Files.createDirectories(csv.getParent());
-        verifySetupDialog("Question Bank Error", "Unable to load", false);
-        System.out.println("PASS - Missing CSV shows error and keeps player setup open");
+        verifySetupDialog("Medium", "Question Bank Error", "at least 30 valid questions", false);
+        System.out.println("PASS - Missing CSV: Medium shows error and keeps player setup open");
+        Files.deleteIfExists(csv);
+        verifySetupDialog("Easy", null, null, true);
+        check(Files.isRegularFile(csv), "Easy setup did not create the missing question file");
+        System.out.println("PASS - Missing CSV: Easy starts without a dialog and the file is created");
+        Files.write(csv, new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
+        verifySetupDialog("Medium", "Question Bank Error", "at least 30 valid questions", false);
+        System.out.println("PASS - Blank question file: Medium shows the 30-question message");
         Files.writeString(csv, fixture(29, true));
-        verifySetupDialog("Question Bank Error", "at least 30 valid questions", false);
-        System.out.println("PASS - Insufficient bank shows error and keeps player setup open");
+        verifySetupDialog("Medium", "Question Bank Error", "at least 30 valid questions", false);
+        System.out.println("PASS - Insufficient bank: Medium shows error and keeps player setup open");
         Files.writeString(csv, fixture(30, true) + "31,broken\n");
-        verifySetupDialog("Question Bank Warning", "Skipped: 1", true);
+        verifySetupDialog("Easy", "Question Bank Warning", "Skipped: 1", true);
         System.out.println("PASS - Malformed record shows warning and valid game starts");
         Files.writeString(csv, fixture(30, true));
-        verifySetupDialog(null, null, true);
+        verifySetupDialog("Easy", null, null, true);
         System.out.println("PASS - Valid bank starts without warning");
     }
 
-    private static void verifySetupDialog(String title, String message, boolean starts)
+    private static void verifySetupDialog(String difficulty, String title, String message, boolean starts)
             throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JFrame frame = new JFrame("Setup Test");
-            PlayerSetupPanel setup = new PlayerSetupPanel(2, "Easy");
+            PlayerSetupPanel setup = new PlayerSetupPanel(2, difficulty);
             frame.setContentPane(setup);
             frame.pack();
             frame.setVisible(true);

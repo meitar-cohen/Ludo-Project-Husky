@@ -356,6 +356,8 @@ public final class QuestionManagementScreen extends JFrame {
             bankStatus.setText("Warning: " + warnings.size() + " invalid CSV record(s) skipped. Read-only; repair and reopen.");
             bankStatus.setForeground(RED);
             bankStatus.setToolTipText(warnings.get(0));
+        } else {
+            showBankSize(allRecords.size());
         }
         addButton.setEnabled(warnings.isEmpty());
         int targetRow = records.isEmpty() ? -1 : 0;
@@ -370,6 +372,25 @@ public final class QuestionManagementScreen extends JFrame {
             table.scrollRectToVisible(table.getCellRect(targetRow, 0, true));
         }
         updatePreview();
+    }
+
+    /**
+     * SRS 3.2.9.3.5: מודיע שקובץ השאלות היה חסר ונוצר מחדש, ומזכיר כמה שאלות חסרות
+     * כדי לשחק ברמה בינונית או קשה (ברמה הקלה אין משבצות שאלה).
+     */
+    private void showBankSize(int total) {
+        int minimum = Controller.GameController.MIN_QUESTIONS_FOR_QUESTION_SQUARES;
+        if (total >= minimum) {
+            bankStatus.setText("Changes are saved immediately. Keep at least " + minimum + " questions.");
+            bankStatus.setForeground(MUTED);
+            return;
+        }
+        String start = controller.wasQuestionFileCreated() && total == 0
+                ? "The question file was missing or empty, so a new empty file was created."
+                : total + " question(s) in the bank.";
+        bankStatus.setText("<html>" + start + "<br>Medium and Hard games need at least " + minimum
+                + " questions (one at each level). Easy can be played now.</html>");
+        bankStatus.setForeground(RED);
     }
 
     private String[] selectedRecord() {
