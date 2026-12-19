@@ -62,8 +62,9 @@ public final class QuestionRepository {
     }
 
     /**
-     * יוצר את קובץ השאלות עם שורת הכותרת בלבד אם הוא חסר או ריק לגמרי (0 בתים).
-     * קובץ שיש בו תוכן לעולם אינו נדרס, גם אם הוא פגום.
+     * יוצר את קובץ השאלות עם שורת הכותרת בלבד אם הוא חסר או ריק: 0 בתים, או רק רווחים,
+     * שורות ריקות ו-BOM (כך נשמר קובץ שמחקו ממנו הכול, למשל בפנקס רשימות).
+     * קובץ שיש בו תוכן אחר לעולם אינו נדרס, גם אם הוא פגום.
      * היצירה מתבצעת תחת הנעילה של הקובץ, כך ששני עותקים של המשחק לא יוצרים אותו יחד.
      *
      * @return true אם הקובץ נוצר עכשיו
@@ -77,7 +78,7 @@ public final class QuestionRepository {
             if (Files.exists(absolute) && !Files.isRegularFile(absolute)) {
                 throw new IOException("The question file path is not a file: " + absolute);
             }
-            if (Files.isRegularFile(absolute) && Files.size(absolute) > 0) {
+            if (Files.isRegularFile(absolute) && !isBlank(absolute)) {
                 return false;
             }
             Files.createDirectories(absolute.getParent());
@@ -88,6 +89,15 @@ public final class QuestionRepository {
             }
             return true;
         });
+    }
+
+    /** true אם בקובץ אין שום תו חוץ מ-BOM, רווחים ושורות ריקות. */
+    private static boolean isBlank(Path file) throws IOException {
+        if (Files.size(file) > 4096) {
+            return false;   // קובץ גדול תמיד מכיל תוכן; לא קוראים אותו כאן
+        }
+        String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        return content.replace("\uFEFF", "").isBlank();
     }
 
     /** יוצר את קובץ השאלות של המשחק אם הוא חסר. */

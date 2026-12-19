@@ -20,7 +20,8 @@ import Model.Question;
 import Model.QuestionRepository;
 
 /**
- * JUnit tests of a missing or empty question file: the file is created with only its header row,
+ * JUnit tests of a missing or empty question file (0 bytes, or only spaces, empty lines or a BOM):
+ * the file is created with only its header row, a damaged file is reported clearly,
  * a file with content is never overwritten, and an administrator can build a new bank from the
  * first question. Every test works in its own temporary folder, so data/questions_Husky.csv of
  * the project is not touched.
@@ -75,6 +76,45 @@ public class QuestionFileCreationTest {
         assertTrue(QuestionRepository.ensureCsvExists(csv));
         assertTrue(Files.size(csv) > 0);
         assertTrue(QuestionRepository.loadFromCsv(csv).isEmpty());
+    }
+
+    @Test
+    public void fileWithOnlySpacesAndEmptyLinesGetsTheHeaderRow() throws IOException {
+        Files.createDirectories(csv.getParent());
+        Files.writeString(csv, "\n  \r\n\t\n");
+
+        assertTrue(QuestionRepository.ensureCsvExists(csv));
+        assertTrue(QuestionRepository.loadFromCsv(csv).isEmpty());
+        QuestionManagementController bank = new QuestionManagementController(csv);
+        assertTrue(bank.getQuestions().isEmpty());
+        assertEquals(1, add(bank, "First question?", "easy"));
+    }
+
+    @Test
+    public void fileWithOnlyABomGetsTheHeaderRow() throws IOException {
+        // Notepad saves an emptied UTF-8 file as these three bytes.
+        Files.createDirectories(csv.getParent());
+        Files.write(csv, new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
+
+        assertTrue(QuestionRepository.ensureCsvExists(csv));
+        String content = Files.readString(csv, StandardCharsets.UTF_8).replace("\uFEFF", "").trim();
+        assertEquals(HEADER, content);
+        assertTrue(new QuestionManagementController(csv).getQuestions().isEmpty());
+    }
+
+    @Test
+    public void damagedFileIsReportedClearlyAndNotOverwritten() throws IOException {
+        Files.createDirectories(csv.getParent());
+        Files.writeString(csv, HEADER + "\n1,easy,MVC,\"unclosed quote,A,B,C,D,1,coverage,source\n");
+        byte[] before = Files.readAllBytes(csv);
+
+        try {
+            new QuestionManagementController(csv);
+            fail("A damaged question file was opened");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().startsWith(QuestionManagementController.DAMAGED_FILE));
+        }
+        assertArrayEquals(before, Files.readAllBytes(csv));
     }
 
     @Test

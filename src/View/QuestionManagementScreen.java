@@ -386,7 +386,7 @@ public final class QuestionManagementScreen extends JFrame {
             return;
         }
         String start = controller.wasQuestionFileCreated() && total == 0
-                ? "The question file was not found, so an empty one was created."
+                ? "The question file was missing or empty, so a new empty file was created."
                 : total + " question(s) in the bank.";
         bankStatus.setText("<html>" + start + "<br>Medium and Hard games need at least " + minimum
                 + " questions (one at each level). Easy can be played now.</html>");

@@ -113,14 +113,26 @@ public class GameController {
         boolean questionsRequired = !"Easy".equalsIgnoreCase(game.getDifficulty());
         List<String> warnings = new ArrayList<>();
         List<Question> questions = List.of();
+        String problem = null;
+        IOException cause = null;
         try {
             QuestionRepository.ensureProjectCsvExists();   // קובץ חסר נוצר עם שורת הכותרת בלבד
-            questions = QuestionRepository.loadProjectQuestions(warnings);
         } catch (IOException exception) {
+            problem = "the file cannot be created or opened";
+            cause = exception;
+        }
+        if (cause == null) {
+            try {
+                questions = QuestionRepository.loadProjectQuestions(warnings);
+            } catch (IOException exception) {
+                problem = "the file is damaged";
+                cause = exception;
+            }
+        }
+        if (cause != null) {
             if (questionsRequired) {
-                throw new IllegalStateException(
-                        "Unable to load the question CSV. Check that the file exists and is valid.",
-                        exception);
+                throw new IllegalStateException("Unable to load the question CSV: " + problem
+                        + " (" + cause.getMessage() + ").\nFix the file in a text editor, or play Easy.", cause);
             }
             warnings.clear();   // משחק קל מתחיל גם כשאי אפשר לקרוא או ליצור את הקובץ
         }

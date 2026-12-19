@@ -19,6 +19,8 @@ import Model.QuestionRepository;
  */
 public final class QuestionManagementController {
     private static final int MIN_QUESTIONS = 30;
+    /** תחילת ההודעה כשאי אפשר לקרוא את קובץ השאלות. */
+    public static final String DAMAGED_FILE = "The question file is damaged and cannot be opened: ";
 
     private final Path csvPath;
     private final List<QuestionRecord> records;
@@ -35,10 +37,22 @@ public final class QuestionManagementController {
         }
         this.csvPath = csvPath;
         // קובץ חסר נוצר עם שורת הכותרת בלבד, כדי שמסך הניהול ייפתח תמיד ואפשר יהיה להוסיף שאלות
-        this.fileCreated = QuestionRepository.ensureCsvExists(csvPath);
+        boolean created;
+        try {
+            created = QuestionRepository.ensureCsvExists(csvPath);
+        } catch (IOException cannotCreate) {
+            throw new IOException("The question file cannot be created or opened: " + cannotCreate.getMessage(), cannotCreate);
+        }
+        this.fileCreated = created;
         this.records = new ArrayList<>(
-                QuestionRepository.underLock(csvPath,
-                        () -> QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings)));
+                QuestionRepository.underLock(csvPath, () -> {
+                    try {
+                        return QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings);
+                    } catch (IOException damaged) {
+                        // SRS 3.2.9.3.5: הודעה ברורה שהבעיה בקובץ השאלות. הקובץ אינו נדרס.
+                        throw new IOException(DAMAGED_FILE + damaged.getMessage(), damaged);
+                    }
+                }));
     }
 
     // אין הרשמה או הגדרת סיסמה מתוך ממשק המשחק.
@@ -47,7 +61,7 @@ public final class QuestionManagementController {
         return "admin".equals(username) && store.verify(password);
     }
 
-    /** true אם קובץ השאלות לא היה קיים ונוצר עכשיו (ריק, עם שורת הכותרת בלבד). */
+    /** true אם קובץ השאלות היה חסר או ריק ונוצר עכשיו מחדש (עם שורת הכותרת בלבד). */
     public boolean wasFileCreated() {
         return fileCreated;
     }
