@@ -19,9 +19,12 @@ import Model.QuestionRepository;
  */
 public final class QuestionManagementController {
     private static final int MIN_QUESTIONS = 30;
+    /** תחילת ההודעה כשאי אפשר לקרוא את קובץ השאלות. */
+    public static final String DAMAGED_FILE = "The question file is damaged and cannot be opened: ";
 
     private final Path csvPath;
     private final List<QuestionRecord> records;
+    private final boolean fileCreated;
     private final List<String> loadWarnings = new ArrayList<>();
 
     public QuestionManagementController() throws IOException {
@@ -33,15 +36,34 @@ public final class QuestionManagementController {
             throw new IllegalArgumentException("CSV path is required");
         }
         this.csvPath = csvPath;
+        // קובץ חסר נוצר עם שורת הכותרת בלבד, כדי שמסך הניהול ייפתח תמיד ואפשר יהיה להוסיף שאלות
+        boolean created;
+        try {
+            created = QuestionRepository.ensureCsvExists(csvPath);
+        } catch (IOException cannotCreate) {
+            throw new IOException("The question file cannot be created or opened: " + cannotCreate.getMessage(), cannotCreate);
+        }
+        this.fileCreated = created;
         this.records = new ArrayList<>(
-                QuestionRepository.underLock(csvPath,
-                        () -> QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings)));
+                QuestionRepository.underLock(csvPath, () -> {
+                    try {
+                        return QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings);
+                    } catch (IOException damaged) {
+                        // SRS 3.2.9.3.5: הודעה ברורה שהבעיה בקובץ השאלות. הקובץ אינו נדרס.
+                        throw new IOException(DAMAGED_FILE + damaged.getMessage(), damaged);
+                    }
+                }));
     }
 
     // אין הרשמה או הגדרת סיסמה מתוך ממשק המשחק.
     public static boolean authenticateAdmin(AdminCredentials store, String username, char[] password)
             throws IOException {
         return "admin".equals(username) && store.verify(password);
+    }
+
+    /** true אם קובץ השאלות היה חסר או ריק ונוצר עכשיו מחדש (עם שורת הכותרת בלבד). */
+    public boolean wasFileCreated() {
+        return fileCreated;
     }
 
     public List<QuestionRecord> getQuestions() {
@@ -131,10 +153,14 @@ public final class QuestionManagementController {
                 throw new IllegalArgumentException("A question with this text already exists.");
             }
         }
+        // שינוי לא יכול למחוק את השאלה האחרונה ברמה שיש בה שאלות.
+        // הוספה למאגר ריק או חלקי מותרת, כדי שאפשר יהיה לבנות מאגר חדש מההתחלה.
         for (String level : new String[]{"easy", "medium", "hard"}) {
+            boolean hadLevel = records.stream().anyMatch(r ->
+                    level.equalsIgnoreCase(r.getQuestion().getDifficulty()));
             boolean found = updated.stream().anyMatch(r ->
                     level.equalsIgnoreCase(r.getQuestion().getDifficulty()));
-            if (!found) {
+            if (hadLevel && !found) {
                 throw new IllegalStateException(
                         "At least one question is required at " + level + " difficulty.");
             }

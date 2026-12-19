@@ -1,5 +1,6 @@
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -132,7 +133,7 @@ public final class ConcurrentHistoryCheck {
         Process holder = new ProcessBuilder(java(), "-cp", System.getProperty("java.class.path"),
                 "ConcurrentHistoryCheck", "hold", file.getPath(), "9000").redirectErrorStream(true).start();
         BufferedReader out = new BufferedReader(new InputStreamReader(holder.getInputStream(), StandardCharsets.UTF_8));
-        check("LOCKED".equals(out.readLine()), "another copy holds the history file");
+        check(waitForLocked(out), "another copy holds the history file");
         long start = System.nanoTime();
         String error = saveGame(history, "Busy", "x");
         double seconds = (System.nanoTime() - start) / 1e9;
@@ -201,5 +202,20 @@ public final class ConcurrentHistoryCheck {
 
     private static String java() {
         return System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
+    }
+
+    /**
+     * Waits for the "LOCKED" line of the holding copy. The JVM can print notes before it (for
+     * example "Picked up JAVA_TOOL_OPTIONS" when that variable is set on the computer), and the
+     * holder's error output is merged into its output, so those lines are skipped.
+     */
+    private static boolean waitForLocked(BufferedReader out) throws IOException {
+        String line;
+        while ((line = out.readLine()) != null) {
+            if (line.trim().equals("LOCKED")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -204,6 +204,11 @@ public final class QuestionController {
         return manager().getQuestions().size() >= 30;
     }
 
+    /** true אם קובץ השאלות היה חסר ונוצר עכשיו כקובץ ריק. */
+    public boolean wasQuestionFileCreated() {
+        return manager().wasFileCreated();
+    }
+
     public List<String> getManagementLoadWarnings() {
         return manager().getLoadWarnings();
     }

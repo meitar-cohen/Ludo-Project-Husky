@@ -1,4 +1,6 @@
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Random;
@@ -9,6 +11,7 @@ import org.junit.Test;
 import Controller.MovementController;
 import Controller.SurpriseController;
 import Controller.TurnController;
+import Enums.PieceState;
 import Enums.Stage;
 import Enums.SurpriseEventType;
 import Model.Game;
@@ -216,5 +219,87 @@ public class SurpriseEngineTest {
     public void opponentPieceStillInCastleIsRejected() {
         engine.execute(opponentPlan, ACTOR, 0, 10, ROUTE_SIZE,
                 OPPONENT, 2, 4, actions);
+    }
+
+    @Test
+    public void instantFinishCompletesActivePiece() {
+        SurprisePlan plan = engine.resolve(SurpriseEventType.GO_TO_FINISH,
+                new SurpriseContext(10, ROUTE_SIZE));
+        SurpriseOutcome outcome = engine.execute(plan, ACTOR, 0, 10, ROUTE_SIZE,
+                -1, -1, actions);
+
+        assertEquals(SurpriseEventType.GO_TO_FINISH, outcome.type());
+        assertEquals(PieceState.FINISHED, game.getPlayer(ACTOR).getPiece(0).getState());
+        assertEquals(1, game.getPlayer(ACTOR).getFinishedPieceCount());
+    }
+
+    @Test
+    public void returnToCastleUpdatesPieceAndCastleCount() {
+        SurprisePlan plan = engine.resolve(SurpriseEventType.BACK_TO_CASTLE,
+                new SurpriseContext(10, ROUTE_SIZE));
+        SurpriseOutcome outcome = engine.execute(plan, ACTOR, 0, 10, ROUTE_SIZE,
+                -1, -1, actions);
+
+        Piece piece = game.getPlayer(ACTOR).getPiece(0);
+        assertEquals(SurpriseEventType.BACK_TO_CASTLE, outcome.type());
+        assertEquals(PieceState.CASTLE, piece.getState());
+        assertEquals(0, piece.getSteps());
+        assertEquals(4, game.getPiecesInCastle(ACTOR));
+    }
+
+    @Test
+    public void backThreeMovesActivePieceToExpectedStep() {
+        SurprisePlan plan = engine.resolve(SurpriseEventType.BACK_3_SQUARES,
+                new SurpriseContext(10, ROUTE_SIZE));
+        SurpriseOutcome outcome = engine.execute(plan, ACTOR, 0, 10, ROUTE_SIZE,
+                -1, -1, actions);
+
+        assertEquals(SurpriseEventType.BACK_3_SQUARES, outcome.type());
+        assertEquals(10, outcome.beforeStep());
+        assertEquals(7, outcome.afterStep());
+        assertEquals(7, game.getPlayer(ACTOR).getPiece(0).getSteps());
+    }
+
+    @Test
+    public void skipNextTurnMarksActivePlayer() {
+        SurprisePlan plan = engine.resolve(SurpriseEventType.LOSE_NEXT_TURN,
+                new SurpriseContext(10, ROUTE_SIZE));
+        SurpriseOutcome outcome = engine.execute(plan, ACTOR, 0, 10, ROUTE_SIZE,
+                -1, -1, actions);
+
+        assertEquals(SurpriseEventType.LOSE_NEXT_TURN, outcome.type());
+        assertTrue(game.isSkipNextTurnPending(ACTOR));
+        assertFalse(game.isSkipNextTurnPending(OPPONENT));
+        assertFalse(game.isSkipNextTurnPending(NO_PIECE_PLAYER));
+    }
+
+    @Test
+    public void extraTurnEnablesUltraBoostRoll() {
+        MovementController movement = new MovementController(game);
+        TurnController turns = new TurnController(game, movement);
+        SurpriseController extraTurnActions =
+                new SurpriseController(game, movement, turns, engine);
+        SurprisePlan plan = engine.resolve(SurpriseEventType.EXTRA_ULTRABOOST_TURN,
+                new SurpriseContext(10, ROUTE_SIZE));
+
+        assertFalse(turns.hasExtraTurn());
+        SurpriseOutcome outcome = engine.execute(plan, ACTOR, 0, 10, ROUTE_SIZE,
+                -1, -1, extraTurnActions);
+
+        assertEquals(SurpriseEventType.EXTRA_ULTRABOOST_TURN, outcome.type());
+        assertTrue(turns.hasExtraTurn());
+        turns.grantExtraTurn();
+        assertEquals(ACTOR, game.getCurrentPlayer());
+        assertEquals(Stage.ROLL, game.getStage());
+        assertTrue(turns.isUltraBoostRollPending());
+    }
+
+    @Test
+    public void invalidBackwardMovementPlanIsRejected() {
+        SurprisePlan invalidPlan = new SurprisePlan(SurpriseEventType.BACK_3_SQUARES, 8);
+        assertThrows(IllegalArgumentException.class, () ->
+                engine.execute(invalidPlan, ACTOR, 0, 10, ROUTE_SIZE, -1, -1, actions));
+
+        assertEquals(10, game.getPlayer(ACTOR).getPiece(0).getSteps());
     }
 }
