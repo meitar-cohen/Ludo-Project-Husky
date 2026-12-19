@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <classpath>
-    <classpathentry excluding="src/|tests/|bin-test/" kind="src" path=""/>
     <classpathentry kind="src" path="src"/>
     <classpathentry kind="src" output="bin-test" path="tests">
         <attributes>
