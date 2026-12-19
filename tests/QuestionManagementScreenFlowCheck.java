@@ -12,6 +12,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
 import Controller.QuestionManagementController;
+import Model.Question;
 import Model.QuestionRepository;
 import View.QuestionEditorDialog;
 import View.QuestionManagementScreen;
@@ -127,12 +128,38 @@ public final class QuestionManagementScreenFlowCheck {
             } catch (java.io.IOException expected) { /* read-only */ }
             check(java.util.Arrays.equals(damaged, Files.readAllBytes(csv)), "Damaged CSV modified");
             System.out.println("PASS - malformed records skipped; warning shown and writes blocked");
+            // A missing question file is created empty, so management always opens
+            // and the administrator can build a new bank from the first question.
             Files.delete(csv);
+            QuestionManagementController created = new QuestionManagementController(csv);
+            check(created.wasFileCreated() && created.getQuestions().isEmpty() && Files.isRegularFile(csv),
+                    "Missing CSV was not created empty");
+            int firstId = created.add(new Question("First question?",
+                    new String[]{"A", "B", "C", "D"}, 0, "easy"), "MVC", "coverage", "source");
+            check(firstId == 1 && created.getQuestions().size() == 1
+                    && new QuestionManagementController(csv).getQuestions().size() == 1
+                    && !new QuestionManagementController(csv).wasFileCreated(),
+                    "First question was not saved to the new file");
+            System.out.println("PASS - missing CSV created empty; first question can be added");
+
+            // A file emptied in a text editor (only a BOM) opens as an empty bank.
+            Files.write(csv, new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
+            check(new QuestionManagementController(csv).getQuestions().isEmpty(),
+                    "Blank CSV did not open as an empty bank");
+            System.out.println("PASS - blank CSV (BOM only) opens as an empty bank");
+
+            // A damaged file is not opened or overwritten, and the message names the question file.
+            Files.writeString(csv, "QuestionID,Difficulty\n1,\"unclosed");
+            byte[] broken = Files.readAllBytes(csv);
             try {
                 new QuestionManagementController(csv);
-                throw new AssertionError("Missing CSV was accepted");
-            } catch (java.io.IOException expected) { /* login already presents this error */ }
-            System.out.println("PASS - missing CSV rejected with an IOException");
+                throw new AssertionError("Damaged CSV was opened");
+            } catch (java.io.IOException expected) {
+                check(expected.getMessage().startsWith(QuestionManagementController.DAMAGED_FILE),
+                        "Unclear damaged-file message: " + expected.getMessage());
+            }
+            check(java.util.Arrays.equals(broken, Files.readAllBytes(csv)), "Damaged CSV was overwritten");
+            System.out.println("PASS - damaged CSV reported clearly and left unchanged");
             System.out.println("All management screen flow checks passed.");
         } finally {
             if (screen[0] != null) {
