@@ -18,6 +18,7 @@ import Enums.SquareType;
 import Model.Game;
 import Model.Piece;
 import Model.Player;
+import Model.Question;
 import Model.QuestionEvent;
 import Model.Square;
 import Model.SurpriseEngine;
@@ -55,7 +56,9 @@ public class GameController {
     private boolean lastMoveUndoable;
     // Observer pattern: forwards model changes (and captures) to View observers without exposing Model to View
     private final PropertyChangeSupport stateObservers = new PropertyChangeSupport(this);
-    // מאגר השאלות שנטען מקובץ ה-CSV
+    // SRS 2.5: מספר השאלות התקינות הנדרש למשחק עם משבצות שאלה (בינונית וקשה)
+    public static final int MIN_QUESTIONS_FOR_QUESTION_SQUARES = 30;
+    // מאגר השאלות שנטען מקובץ ה-CSV (null במשחק קל בלי שאלות)
     private QuestionBank questionBank;
     private List<String> questionLoadWarnings = List.of();
     private QuestionController questionController;
@@ -104,24 +107,37 @@ public class GameController {
     /** Sets up the given game in this controller and forgets everything of the previous game. */
     private synchronized void startGame(Game game, MovementController pieces) {
         // בודקים את המאגר לפני איפוס מצב המשחק הקודם ב-Singleton.
+        // ברמה הקלה אין משבצות שאלה (SRS 3.2.2.3.2), ולכן מאגר חסר, ריק או קטן לא חוסם אותה.
+        // ברמה הבינונית והקשה יש משבצות מכל שלוש הרמות, ולכן נדרשות לפחות 30 שאלות
+        // תקינות ולפחות שאלה אחת מכל רמה (SRS 2.5).
+        boolean questionsRequired = !"Easy".equalsIgnoreCase(game.getDifficulty());
         List<String> warnings = new ArrayList<>();
-        QuestionBank loadedBank;
+        List<Question> questions = List.of();
         try {
-            var questions = QuestionRepository.loadProjectQuestions(warnings);
-            if (questions.size() < 30) {
-                throw new IllegalStateException("The question bank must contain at least 30 valid questions. Found: "
-                        + questions.size() + ". Invalid records skipped: " + warnings.size());
+            QuestionRepository.ensureProjectCsvExists();   // קובץ חסר נוצר עם שורת הכותרת בלבד
+            questions = QuestionRepository.loadProjectQuestions(warnings);
+        } catch (IOException exception) {
+            if (questionsRequired) {
+                throw new IllegalStateException(
+                        "Unable to load the question CSV. Check that the file exists and is valid.",
+                        exception);
             }
-            loadedBank = new QuestionBank(questions);
+            warnings.clear();   // משחק קל מתחיל גם כשאי אפשר לקרוא או ליצור את הקובץ
+        }
+        QuestionBank loadedBank = questions.isEmpty() ? null : new QuestionBank(questions);
+        if (questionsRequired) {
+            if (questions.size() < MIN_QUESTIONS_FOR_QUESTION_SQUARES) {
+                throw new IllegalStateException("Medium and Hard games need at least "
+                        + MIN_QUESTIONS_FOR_QUESTION_SQUARES + " valid questions. Found: "
+                        + questions.size() + ". Invalid records skipped: " + warnings.size()
+                        + ".\nAdd questions in Question Management, or play Easy.");
+            }
             for (String level : List.of("easy", "medium", "hard")) {
                 if (loadedBank.getCountForDifficulty(level) == 0) {
-                    throw new IllegalStateException("The question bank has no valid " + level + " questions.");
+                    throw new IllegalStateException("The question bank has no valid " + level
+                            + " questions.\nMedium and Hard games need at least one question at each level.");
                 }
             }
-        } catch (IOException exception) {
-            throw new IllegalStateException(
-                    "Unable to load the question CSV. Check that the file exists and is valid.",
-                    exception);
         }
 
         this.game = game;
@@ -147,10 +163,13 @@ public class GameController {
         this.questionLoadWarnings = List.copyOf(warnings);
 
         // הבקר המרכזי משתמש במאגר השאלות וב-Factory Method הקיימים.
-        this.questionController = new QuestionController(questionBank);
+        // במשחק קל בלי שאלות אין מאגר, ואין משבצת שתבקש שאלה.
+        this.questionController = questionBank == null ? null : new QuestionController(questionBank);
 
         // אתחול אירוע שאלה קלה באמצעות Factory Method
-        selectQuestion("easy");
+        if (questionBank != null && questionBank.getCountForDifficulty("easy") > 0) {
+            selectQuestion("easy");
+        }
 
         initializeBoard();
         this.game.addObserver(this::forwardGameObserverEvent);
@@ -165,6 +184,9 @@ public class GameController {
 
     // הבקר המרכזי יוצר את האירוע באמצעות ה-Factory Method הקיים.
     public void selectQuestion(String difficulty) {
+        if (questionController == null) {
+            throw new IllegalStateException("No questions are loaded for this game.");
+        }
         currentQuestionEvent = questionController.createQuestionEvent(difficulty);
     }
 

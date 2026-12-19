@@ -10,7 +10,8 @@ import org.junit.runners.Suite;
     QuestionControllerTest.class,
     SurpriseEngineTest.class,
     TurnControllerTest.class,
-    MovementControllerTest.class
+    MovementControllerTest.class,
+    QuestionFileCreationTest.class
 })
 public class AllJUnitTests {
 }

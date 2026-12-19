@@ -22,6 +22,7 @@ public final class QuestionManagementController {
 
     private final Path csvPath;
     private final List<QuestionRecord> records;
+    private final boolean fileCreated;
     private final List<String> loadWarnings = new ArrayList<>();
 
     public QuestionManagementController() throws IOException {
@@ -33,6 +34,8 @@ public final class QuestionManagementController {
             throw new IllegalArgumentException("CSV path is required");
         }
         this.csvPath = csvPath;
+        // קובץ חסר נוצר עם שורת הכותרת בלבד, כדי שמסך הניהול ייפתח תמיד ואפשר יהיה להוסיף שאלות
+        this.fileCreated = QuestionRepository.ensureCsvExists(csvPath);
         this.records = new ArrayList<>(
                 QuestionRepository.underLock(csvPath,
                         () -> QuestionRepository.loadRecordsFromCsv(csvPath, loadWarnings)));
@@ -42,6 +45,11 @@ public final class QuestionManagementController {
     public static boolean authenticateAdmin(AdminCredentials store, String username, char[] password)
             throws IOException {
         return "admin".equals(username) && store.verify(password);
+    }
+
+    /** true אם קובץ השאלות לא היה קיים ונוצר עכשיו (ריק, עם שורת הכותרת בלבד). */
+    public boolean wasFileCreated() {
+        return fileCreated;
     }
 
     public List<QuestionRecord> getQuestions() {
@@ -131,10 +139,14 @@ public final class QuestionManagementController {
                 throw new IllegalArgumentException("A question with this text already exists.");
             }
         }
+        // שינוי לא יכול למחוק את השאלה האחרונה ברמה שיש בה שאלות.
+        // הוספה למאגר ריק או חלקי מותרת, כדי שאפשר יהיה לבנות מאגר חדש מההתחלה.
         for (String level : new String[]{"easy", "medium", "hard"}) {
+            boolean hadLevel = records.stream().anyMatch(r ->
+                    level.equalsIgnoreCase(r.getQuestion().getDifficulty()));
             boolean found = updated.stream().anyMatch(r ->
                     level.equalsIgnoreCase(r.getQuestion().getDifficulty()));
-            if (!found) {
+            if (hadLevel && !found) {
                 throw new IllegalStateException(
                         "At least one question is required at " + level + " difficulty.");
             }
