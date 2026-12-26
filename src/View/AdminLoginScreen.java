@@ -32,6 +32,7 @@ import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 
 import Controller.QuestionController;
+import Enums.HomeDestination;
 
 /**
  * כניסה למנהל באמצעות חשבון מוגדר מראש בלבד.
@@ -61,9 +62,6 @@ public final class AdminLoginScreen extends JFrame {
 
         setTitle("Ludo - Admin Access");
         MainMenuScreen.applyAppIcon(this);
-        setSize(1050, 680);
-        setResizable(false);
-        setLocationRelativeTo(null);
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) {
@@ -73,15 +71,16 @@ public final class AdminLoginScreen extends JFrame {
 
         JPanel background = new GradientPanel();
         background.setLayout(new GridBagLayout());
-        background.setBorder(new EmptyBorder(22, 22, 22, 22));
+        background.setBorder(new EmptyBorder(10, 22, 10, 22));
 
         JPanel columns = new JPanel(new GridLayout(1, 2, 28, 0));
         columns.setOpaque(false);
-        columns.setPreferredSize(new Dimension(960, 560));
+        columns.setPreferredSize(new Dimension(960, 546));
         columns.add(new IntroPanel());
         columns.add(buildLoginCard());
         background.add(columns);
-        setContentPane(background);
+        setContentPane(new ComputerFramePanel(background));
+        MainMenuScreen.fitToRoom(this);
     }
 
     private JPanel buildLoginCard() {
@@ -168,8 +167,7 @@ public final class AdminLoginScreen extends JFrame {
 
             // גישה למסך הניהול רק אחרי אימות מוצלח.
             QuestionManagementScreen management = new QuestionManagementScreen();
-            management.setVisible(true);
-            dispose();
+            MainMenuScreen.changeWindow(this, management);
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
             message.setText("<html>" + escapeHtml(exception.getMessage()) + "</html>");
         } finally {
@@ -186,8 +184,7 @@ public final class AdminLoginScreen extends JFrame {
 
     private void returnToMenu() {
         passwordField.setText("");
-        new MainMenuScreen().setVisible(true);
-        dispose();
+        MainMenuScreen.returnFrom(this, HomeDestination.COMPUTER);
     }
 
     private static JPanel fieldPanel(JTextField field) {

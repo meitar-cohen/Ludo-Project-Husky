@@ -25,10 +25,21 @@ public class QuickRulesDialog extends JDialog {
     private static final Color RISK_BADGE = new Color(138, 78, 204);
 
     private final String difficulty;
+    private final boolean onTv;
 
     public QuickRulesDialog(Window owner, String difficulty) {
+        this(owner, difficulty, false);
+    }
+
+    /** The rules on the TV of the home screen, where no game is played, so no difficulty is marked. */
+    QuickRulesDialog(MainMenuScreen home) {
+        this(home, "", true);
+    }
+
+    private QuickRulesDialog(Window owner, String difficulty, boolean onTv) {
         super(owner, "Ludo - Quick Rules", ModalityType.APPLICATION_MODAL);
-        this.difficulty = difficulty == null || difficulty.isBlank() ? "Easy" : difficulty;
+        this.onTv = onTv;
+        this.difficulty = onTv ? "" : difficulty == null || difficulty.isBlank() ? "Easy" : difficulty;
         setName("quickRulesDialog");
         MainMenuScreen.applyAppIcon(this);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -43,8 +54,14 @@ public class QuickRulesDialog extends JDialog {
         root.add(buildHeader(), BorderLayout.NORTH);
         root.add(buildBody(), BorderLayout.CENTER);
         root.add(buildFooter(), BorderLayout.SOUTH);
-        setContentPane(root);
-        setLocationRelativeTo(owner);
+        TvFramePanel tv = onTv ? new TvFramePanel(root) : null;
+        if (tv != null && tv.hasPicture()) {
+            setContentPane(tv);
+            RoomMoviePanel.cover(this, ((MainMenuScreen) owner).getContentPane());
+        } else {
+            setContentPane(root);
+            setLocationRelativeTo(owner);
+        }
     }
 
     public String getDifficulty() {
@@ -82,7 +99,7 @@ public class QuickRulesDialog extends JDialog {
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 4));
         right.setOpaque(false);
-        right.add(pillBadge(difficulty.toUpperCase(Locale.ROOT) + " MODE", new Color(93, 94, 186)));
+        if (!onTv) right.add(pillBadge(difficulty.toUpperCase(Locale.ROOT) + " MODE", new Color(93, 94, 186)));
 
         JButton close = new JButton("\u00d7");
         close.setFont(new Font("Segoe UI", Font.PLAIN, 26));
@@ -295,7 +312,7 @@ public class QuickRulesDialog extends JDialog {
                 BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER_LIGHT),
                 new EmptyBorder(10, 20, 10, 20)));
 
-        JLabel hint = new JLabel("Shortcut: F1 opens Quick Rules  \u00b7  Esc closes");
+        JLabel hint = new JLabel(onTv ? "Esc closes" : "Shortcut: F1 opens Quick Rules  \u00b7  Esc closes");
         hint.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         hint.setForeground(GameScreen.MUTED);
         footer.add(hint, BorderLayout.WEST);

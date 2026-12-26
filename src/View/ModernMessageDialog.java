@@ -81,9 +81,11 @@ final class ModernMessageDialog {
         dialog.getRootPane().setDefaultButton(close);
         dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
                 KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        dialog.pack();
-        dialog.setMinimumSize(new Dimension(dialog.getWidth(), dialog.getHeight()));
-        dialog.setLocationRelativeTo(owner);
+        if (!ComputerFramePanel.putInside(dialog, owner, null)) {
+            dialog.pack();
+            dialog.setMinimumSize(new Dimension(dialog.getWidth(), dialog.getHeight()));
+            dialog.setLocationRelativeTo(owner);
+        }
         javax.swing.SwingUtilities.invokeLater(close::requestFocusInWindow);
         dialog.setVisible(true);
         return confirmed[0];
