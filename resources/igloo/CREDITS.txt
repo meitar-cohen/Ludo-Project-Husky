@@ -1,0 +1,7 @@
+The pictures in this folder are the igloo home screen of Husky Ludo.
+
+Bear model: "Polar Bear" by cedes
+https://sketchfab.com/3d-models/polar-bear-401e5a7e5ad04f498cbfe1b7054d83ec
+Licence: Creative Commons Attribution-ShareAlike (CC BY-SA)
+Changes: fur, blue scarf, proportions and new animation, rendered into pictures.
+The pictures that show the bear are shared under the same licence.

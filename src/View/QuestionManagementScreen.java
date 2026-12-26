@@ -40,6 +40,7 @@ import javax.swing.table.DefaultTableModel;
 
 import Controller.QuestionController;
 import Controller.QuestionManagementController;
+import Enums.HomeDestination;
 import static Controller.QuestionController.*;
 
 /** ממשק ניהול שאלות - עובד מול ה-Controller ושומר שינויים לקובץ CSV. */
@@ -89,9 +90,6 @@ public final class QuestionManagementScreen extends JFrame {
                 returnToMainMenu();
             }
         });
-        setMinimumSize(new Dimension(950, 660));
-        setSize(1130, 790);
-        setLocationRelativeTo(null);
 
         model = new DefaultTableModel(
                 new Object[]{"ID", "QUESTION", "DIFFICULTY", "CORRECT", "PATTERN"}, 0) {
@@ -119,16 +117,17 @@ public final class QuestionManagementScreen extends JFrame {
                 g.dispose();
             }
         };
-        background.setBorder(new EmptyBorder(18, 18, 18, 18));
+        background.setBorder(new EmptyBorder(12, 14, 12, 14));
 
         RoundedSurface card = new RoundedSurface(Color.WHITE, 28);
-        card.setLayout(new BorderLayout(0, 17));
-        card.setBorder(new EmptyBorder(24, 30, 23, 30));
+        card.setLayout(new BorderLayout(0, 11));
+        card.setBorder(new EmptyBorder(14, 28, 12, 28));
         card.add(createHeader(), BorderLayout.NORTH);
         card.add(createMiddle(), BorderLayout.CENTER);
         card.add(createFooter(), BorderLayout.SOUTH);
         background.add(card, BorderLayout.CENTER);
-        setContentPane(background);
+        setContentPane(new ComputerFramePanel(background));
+        MainMenuScreen.fitToRoom(this);
 
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) updatePreview();
@@ -229,7 +228,7 @@ public final class QuestionManagementScreen extends JFrame {
         RoundedSurface previewCard = new RoundedSurface(LIGHT, 18);
         previewCard.setLayout(new BorderLayout(0, 9));
         previewCard.setBorder(new EmptyBorder(15, 19, 16, 19));
-        previewCard.setPreferredSize(new Dimension(980, 192));
+        previewCard.setPreferredSize(new Dimension(980, 116));
         previewCard.add(label("QUESTION & ANSWER PREVIEW", 12, Font.BOLD, BLUE),
                 BorderLayout.NORTH);
         preview.setFont(new Font("Segoe UI", Font.PLAIN, 13));
@@ -262,8 +261,7 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private void returnToMainMenu() {
-        new MainMenuScreen().setVisible(true);
-        dispose();
+        MainMenuScreen.returnFrom(this, HomeDestination.COMPUTER);
     }
 
     private void configureTable() {

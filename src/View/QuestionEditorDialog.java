@@ -209,6 +209,7 @@ public final class QuestionEditorDialog extends JDialog {
         getRootPane().setDefaultButton(save);
         getRootPane().registerKeyboardAction(e -> dispose(),
                 KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        if (ComputerFramePanel.putInside(this, owner, new Dimension(920, 780))) return;
         Rectangle screen = getGraphicsConfiguration().getBounds();
         Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(getGraphicsConfiguration());
         int availableWidth = screen.width - insets.left - insets.right;

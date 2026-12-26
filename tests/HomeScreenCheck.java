@@ -1,0 +1,352 @@
+import Controller.QuestionController;
+import Model.AdminCredentials;
+import View.AdminLoginScreen;
+import View.GameHistoryScreen;
+import View.GameSetupScreen;
+import View.MainMenuScreen;
+import View.PlayerSetupPanel;
+import View.QuestionEditorDialog;
+import View.QuestionManagementScreen;
+import View.QuickRulesDialog;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Rectangle;
+import java.awt.Window;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.function.BooleanSupplier;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JPasswordField;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+
+/**
+ * The igloo home screen in real windows and in real time: every place there and back to the sofa,
+ * question management inside the monitor, the pages of a new game over the Ludo board, and the way out.
+ * Without arguments it checks the ways, with "pages" the pages at their ends, and with "simple"
+ * the menu that is shown when the pictures of the igloo are missing.
+ */
+public final class HomeScreenCheck {
+    private static final long LONGEST_WAY_MILLIS = 12000;
+    private static final long FIRST_MOVE_MILLIS = 1000;
+
+    private HomeScreenCheck() { }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+        System.out.println("PASS - " + message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        String part = args.length > 0 ? args[0] : "ways";
+        boolean simple = part.equals("simple");
+        try {
+            onScreen(() -> new MainMenuScreen().setVisible(true));
+            if (simple) {
+                checkSimpleMenu();
+            } else if (part.equals("pages")) {
+                checkQuestionManagementInsideMonitor();
+                checkNewGamePages();
+            } else {
+                Thread.sleep(300);
+                checkWayThereAndBack("Game Rules", QuickRulesDialog.class, "Got it");
+                checkWayThereAndBack("Question Management", AdminLoginScreen.class, "Back to Main Menu");
+                checkWayThereAndBack("Game History", GameHistoryScreen.class, "Back to Main Menu");
+                checkWayThereAndBack("New Game", GameSetupScreen.class, "Back to Menu");
+                checkSkipping();
+            }
+            checkExit(simple ? "Exit" : "Power off", simple);
+            System.out.println("All home screen checks passed.");
+        } finally {
+            onScreen(() -> {
+                for (Window window : Window.getWindows()) window.dispose();
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------
+
+    private static void checkSimpleMenu() throws Exception {
+        for (String text : new String[]{"New Game", "Game History", "Question Management", "Game Rules", "Exit"}) {
+            JButton button = button(text);
+            check(button != null && button.isShowing() && button.getForeground().getAlpha() == 255,
+                    "without pictures the menu shows a plain button: " + text);
+        }
+        onScreen(() -> button("Game History").doClick());
+        check(open(GameHistoryScreen.class) != null && open(MainMenuScreen.class) == null,
+                "without pictures the page opens at once");
+        onScreen(() -> button("Back to Main Menu").doClick());
+        check(open(MainMenuScreen.class) != null && open(GameHistoryScreen.class) == null,
+                "without pictures the menu returns at once");
+    }
+
+    private static void checkWayThereAndBack(String sign, Class<? extends Window> page, String back) throws Exception {
+        Rectangle place = open(MainMenuScreen.class).getBounds();
+        long before = System.nanoTime();
+        press(sign);
+        await(() -> isPlaying(), sign + ": the way does not start");
+        check((System.nanoTime() - before) / 1_000_000 < FIRST_MOVE_MILLIS, sign + ": a click is answered in less than a second");
+        check(open(page) == null, sign + ": the page waits for the end of the way");
+        await(() -> open(page) != null, sign + ": the page does not open");
+        if (JFrame.class.isAssignableFrom(page)) {
+            await(() -> open(MainMenuScreen.class) == null, sign + ": the menu does not close");
+            check(open(page).getBounds().equals(place), sign + ": the page opens in the same place");
+        }
+        press(back);
+        await(() -> isPlaying(), sign + ": the way back is not shown");
+        check(open(page) == null, sign + ": the page is closed on the way back");
+        await(() -> open(MainMenuScreen.class) != null && !isPlaying(), sign + ": he does not get back to the sofa");
+        check(true, sign + ": there, and back to the sofa");
+    }
+
+    /** A click during the way opens the page at once, but the second click of a double click does not. */
+    private static void checkSkipping() throws Exception {
+        press("New Game");
+        await(() -> open(GameSetupScreen.class) != null && open(MainMenuScreen.class) == null, "the settings do not open");
+        onScreen(() -> {
+            JButton back = button("Back to Menu");
+            back.doClick(0);
+            back.doClick(0);
+        });
+        await(() -> open(MainMenuScreen.class) != null && open(GameSetupScreen.class) == null && isPlaying(), "no way back");
+        int[] menus = {0};
+        onScreen(() -> {
+            for (Window window : Window.getWindows()) if (window instanceof MainMenuScreen && window.isDisplayable()) menus[0]++;
+        });
+        check(menus[0] == 1, "a double click on Back opens only one home screen");
+        await(() -> !isPlaying(), "he does not get back to the sofa");
+        press("Game History");
+        await(() -> isPlaying(), "the way does not start");
+        press("Game History");
+        Thread.sleep(150);
+        check(isPlayingNow() && open(GameHistoryScreen.class) == null, "a double click does not skip the way");
+        Thread.sleep(900);
+        long before = System.nanoTime();
+        press("Game History");
+        await(() -> open(GameHistoryScreen.class) != null, "the skipped page does not open");
+        check((System.nanoTime() - before) / 1_000_000 < 1500, "a later click skips the way");
+        await(() -> open(MainMenuScreen.class) == null, "the menu does not close");
+        press("Back to Main Menu");
+        await(() -> isPlaying(), "the way back is not shown");
+        press("New Game");
+        await(() -> open(GameSetupScreen.class) != null, "a sign does not work on the way back");
+        check(open(GameHistoryScreen.class) == null, "a sign can be pressed also on the way back");
+        await(() -> open(MainMenuScreen.class) == null, "the menu does not close");
+        press("Back to Menu");
+        await(() -> open(MainMenuScreen.class) != null && open(GameSetupScreen.class) == null && isPlaying(), "no way back");
+        await(() -> !isPlaying(), "he does not get back to the sofa");
+    }
+
+    private static void checkQuestionManagementInsideMonitor() throws Exception {
+        Path folder = Files.createTempDirectory("ludo-home-");
+        AdminCredentials credentials = new AdminCredentials(folder.resolve("admin-auth.properties"));
+        credentials.create("TestLoginOnly!2026".toCharArray());
+        onScreen(() -> {
+            open(MainMenuScreen.class).dispose();
+            new AdminLoginScreen(new QuestionController(credentials)).setVisible(true);
+        });
+        Container login = content(open(AdminLoginScreen.class));
+        onScreen(() -> {
+            find(login, JTextField.class).setText("admin");
+            find(login, JPasswordField.class).setText("wrong");
+        });
+        press("Login to Dashboard");
+        Thread.sleep(500);
+        check(open(QuestionManagementScreen.class) == null && open(AdminLoginScreen.class) != null,
+                "a wrong password does not open question management");
+        onScreen(() -> find(login, JPasswordField.class).setText("TestLoginOnly!2026"));
+        press("Login to Dashboard");
+        await(() -> open(QuestionManagementScreen.class) != null && open(AdminLoginScreen.class) == null,
+                "the right password does not open question management");
+        Window management = open(QuestionManagementScreen.class);
+        press("+ Add Question");
+        await(() -> open(QuestionEditorDialog.class) != null, "the editor does not open");
+        checkInsideMonitor((JDialog) open(QuestionEditorDialog.class), management, "Add & Save", "the question editor");
+        press("Add & Save");
+        await(() -> button("OK") != null, "an empty question gives no message");
+        checkInsideMonitor((JDialog) top(), management, "OK", "the message about an empty question");
+        press("OK");
+        await(() -> button("Cancel") != null, "the message does not close");
+        press("Cancel");
+        await(() -> open(QuestionEditorDialog.class) == null, "the editor does not close");
+        press("Delete");
+        await(() -> button("Delete question") != null, "the delete question does not open");
+        checkInsideMonitor((JDialog) top(), management, "Delete question", "the delete question");
+        press("Cancel");
+        await(() -> top() == management, "Cancel does not return to the questions");
+        press("Back to Main Menu");
+        await(() -> isPlaying(), "the way back from question management is not shown");
+        check(open(QuestionManagementScreen.class) == null, "question management: the way back is shown");
+        await(() -> !isPlaying(), "he does not get back to the sofa");
+        check(open(MainMenuScreen.class) != null, "question management: back to the sofa");
+        press("Question Management");
+        await(() -> open(AdminLoginScreen.class) != null && open(MainMenuScreen.class) == null, "the login does not open");
+        check(open(QuestionManagementScreen.class) == null, "the next visit asks for the password again");
+        press("Back to Main Menu");
+        await(() -> open(MainMenuScreen.class) != null && isPlaying(), "no way back");
+        await(() -> !isPlaying(), "he does not get back to the sofa");
+    }
+
+    /** The dialog has no window of its own on the desktop: it covers the page exactly, and all of it is in the monitor. */
+    private static void checkInsideMonitor(JDialog dialog, Window management, String text, String what) throws Exception {
+        onScreen(() -> {
+            Container page = content(management);
+            Rectangle all = new Rectangle(page.getLocationOnScreen(), page.getSize());
+            check(dialog.isUndecorated() && dialog.getBounds().equals(all), what + " covers exactly the page of the computer");
+            Component monitor = content(dialog).getComponent(0);
+            JButton button = button(dialog, text);
+            Rectangle place = SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), content(dialog));
+            check(monitor.getBounds().contains(place) && monitor.getHeight() < page.getHeight(), what + " stays inside the monitor");
+        });
+    }
+
+    private static void checkNewGamePages() throws Exception {
+        press("New Game");
+        await(() -> open(GameSetupScreen.class) != null && open(MainMenuScreen.class) == null, "the settings do not open");
+        press("Continue");
+        await(() -> open(GameSetupScreen.class) == null && top() != null && content(top()) instanceof PlayerSetupPanel, "the names page does not open");
+        Window game = top();
+        press("Start Game");
+        Thread.sleep(300);
+        check(top() == game, "without names the next page does not open");
+        onScreen(() -> {
+            int number = 1;
+            for (Component child : content(game).getComponents()) {
+                if (child instanceof JTextField field) field.setText("Player " + number++);
+            }
+        });
+        press("Start Game");
+        await(() -> isTitled("Ludo - Choose Version"), "2D or 3D is not asked");
+        onScreen(() -> check(top().getBounds().getSize().equals(content(game).getSize()), "2D or 3D is asked over the same board"));
+        press("3D LUDO");
+        press("Start Game");
+        await(() -> isTitled("Ludo - Choose Your World"), "the world is not asked");
+        press("Back");
+        await(() -> isTitled("Ludo - Choose Version"), "Back does not return to 2D or 3D");
+        press("Back");
+        await(() -> top() == game && button("Start Game") != null && button("Start Game").isShowing(), "Back does not return to the names");
+        onScreen(() -> check(find(content(game), JTextField.class).getText().equals("Player 1"), "Back keeps the names"));
+        press("Start Game");
+        await(() -> isTitled("Ludo - Choose Version"), "2D or 3D is not asked again");
+        press("2D LUDO");
+        press("Start Game");
+        await(() -> content(game).getClass().getSimpleName().equals("GameScreen"), "the game does not start");
+        check(true, "the settings on the board start a real game");
+        check(game.getWidth() == 1150 && game.getHeight() == 800, "the game window keeps its own size");
+        onScreen(() -> {
+            game.dispose();
+            new MainMenuScreen().setVisible(true);
+        });
+        Thread.sleep(200);
+    }
+
+    private static void checkExit(String sign, boolean simple) throws Exception {
+        press(sign);
+        if (!simple) {
+            await(() -> isPlaying(), "the way out is not shown");
+            check(open(MainMenuScreen.class) != null, "he walks out before the program closes");
+        }
+        await(() -> top() == null, "the program does not close");
+        onScreen(() -> {
+            boolean left = false;
+            for (Window window : Window.getWindows()) left |= window.isDisplayable();
+            check(!left, "no window is left after the exit, so the program ends");
+        });
+    }
+
+    // ------------------------------------------------------------------
+
+    private static void onScreen(Runnable work) throws Exception {
+        SwingUtilities.invokeAndWait(work);
+    }
+
+    /** Presses a button of the front window as a person does, so a page that waits for an answer does not stop the check. */
+    private static void press(String text) throws Exception {
+        onScreen(() -> {
+            JButton found = button(text);
+            if (found == null) throw new AssertionError("Button is missing: " + text);
+            SwingUtilities.invokeLater(() -> found.doClick(0));
+        });
+        onScreen(() -> { });
+    }
+
+    private static void await(BooleanSupplier condition, String problem) throws Exception {
+        long end = System.currentTimeMillis() + LONGEST_WAY_MILLIS;
+        boolean[] reached = {false};
+        while (!reached[0]) {
+            if (System.currentTimeMillis() > end) throw new AssertionError(problem);
+            onScreen(() -> reached[0] = condition.getAsBoolean());
+            if (!reached[0]) Thread.sleep(10);
+        }
+    }
+
+    private static boolean isPlayingNow() throws Exception {
+        boolean[] playing = new boolean[1];
+        onScreen(() -> playing[0] = isPlaying());
+        return playing[0];
+    }
+
+    private static boolean isPlaying() {
+        Window menu = open(MainMenuScreen.class);
+        if (menu == null) return false;
+        try {
+            Container room = content(menu);
+            Method playing = room.getClass().getDeclaredMethod("isPlaying");
+            playing.setAccessible(true);
+            return (boolean) playing.invoke(room);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
+    }
+
+    private static boolean isTitled(String title) {
+        return top() instanceof JDialog dialog && title.equals(dialog.getTitle());
+    }
+
+    private static Window open(Class<? extends Window> type) {
+        for (Window window : Window.getWindows()) {
+            if (type.isInstance(window) && window.isShowing()) return window;
+        }
+        return null;
+    }
+
+    /** The window that the player works with now: the newest dialog, or the newest frame when there is no dialog. */
+    private static Window top() {
+        Window found = null;
+        for (Window window : Window.getWindows()) {
+            if (!window.isShowing()) continue;
+            if (window instanceof JDialog || window instanceof JFrame && !(found instanceof JDialog)) found = window;
+        }
+        return found;
+    }
+
+    private static Container content(Window window) {
+        return window instanceof JDialog dialog ? dialog.getContentPane() : ((JFrame) window).getContentPane();
+    }
+
+    private static JButton button(String text) {
+        return top() == null ? null : button(content(top()), text);
+    }
+
+    private static JButton button(Container parent, String text) {
+        for (Component child : parent.getComponents()) {
+            if (child instanceof JButton button && text.equals(button.getText())) return button;
+            JButton found = child instanceof Container container ? button(container, text) : null;
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static <T extends JComponent> T find(Container parent, Class<T> type) {
+        for (Component child : parent.getComponents()) {
+            if (type.isInstance(child) && (type != JTextField.class || !(child instanceof JPasswordField))) return type.cast(child);
+            T found = child instanceof Container container ? find(container, type) : null;
+            if (found != null) return found;
+        }
+        return null;
+    }
+}

@@ -8,6 +8,7 @@ import javax.swing.JTextField;
 import javax.swing.JPasswordField;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.BooleanSupplier;
 import Controller.QuestionController;
 import Model.AdminCredentials;
 import View.QuestionManagementScreen;
@@ -21,6 +22,7 @@ import View.MainMenuScreen;
  * אינה שומרת נתונים ואינה משנה את קובץ השאלות.
  */
 public final class AdminNavigationCheck {
+    private static final long LONGEST_WAY_MILLIS = 15000;
 
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
@@ -60,48 +62,66 @@ public final class AdminNavigationCheck {
         return null;
     }
 
+    private static void onScreen(Runnable work) throws Exception {
+        SwingUtilities.invokeAndWait(work);
+    }
+
+    /** Waits for the bear to get to the page (or for the page itself, when there are no pictures of the igloo). */
+    private static void await(BooleanSupplier condition, String message) throws Exception {
+        long end = System.currentTimeMillis() + LONGEST_WAY_MILLIS;
+        boolean[] reached = {false};
+        while (!reached[0]) {
+            check(System.currentTimeMillis() < end, message);
+            onScreen(() -> reached[0] = condition.getAsBoolean());
+            if (!reached[0]) Thread.sleep(10);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("ludo-admin-nav-");
         Path file = dir.resolve("admin-auth.properties");
         AdminCredentials store = new AdminCredentials(file);
         store.create("TestLoginOnly!2026".toCharArray());
         try {
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                MainMenuScreen menu = new MainMenuScreen();
-                menu.setVisible(true);
+            onScreen(() -> new MainMenuScreen().setVisible(true));
+            MainMenuScreen menu = visibleWindow(MainMenuScreen.class);
+            onScreen(() -> {
                 JButton manage = findButton(menu.getContentPane(),
                         "Question Management");
                 check(manage != null && manage.isVisible(),
                         "Question Management is not visible in menu");
                 manage.doClick();
-                check(visibleWindow(AdminLoginScreen.class) != null,
-                        "Admin login did not open");
-                check(!menu.isDisplayable(),
-                        "Original menu did not close");
-                System.out.println("PASS - menu opens administrator login");
+            });
+            await(() -> visibleWindow(AdminLoginScreen.class) != null,
+                    "Admin login did not open");
+            await(() -> !menu.isDisplayable(),
+                    "Original menu did not close");
+            System.out.println("PASS - menu opens administrator login");
 
-                AdminLoginScreen login = visibleWindow(AdminLoginScreen.class);
+            AdminLoginScreen login = visibleWindow(AdminLoginScreen.class);
+            onScreen(() -> {
                 JButton back = findButton(login.getContentPane(),
                         "Back to Main Menu");
                 check(back != null, "Back button missing");
                 back.doClick();
-                check(visibleWindow(MainMenuScreen.class) != null,
-                        "Back button did not open main menu");
-                check(!login.isDisplayable(), "Login window remains open");
-                System.out.println("PASS - back button returns to main menu");
+            });
+            await(() -> visibleWindow(MainMenuScreen.class) != null,
+                    "Back button did not open main menu");
+            await(() -> !login.isDisplayable(), "Login window remains open");
+            System.out.println("PASS - back button returns to main menu");
 
-                MainMenuScreen returned = visibleWindow(MainMenuScreen.class);
-                JButton next = findButton(returned.getContentPane(),
-                        "Question Management");
-                next.doClick();
-                AdminLoginScreen second = visibleWindow(AdminLoginScreen.class);
-                check(second != null, "Second login did not open");
-                second.dispatchEvent(new WindowEvent(second,
-                        WindowEvent.WINDOW_CLOSING));
-                check(visibleWindow(MainMenuScreen.class) != null,
-                        "Window X did not return to main menu");
-                System.out.println("PASS - closing login returns to main menu");
+            MainMenuScreen returned = visibleWindow(MainMenuScreen.class);
+            onScreen(() -> findButton(returned.getContentPane(),
+                    "Question Management").doClick());
+            await(() -> visibleWindow(AdminLoginScreen.class) != null && !returned.isDisplayable(),
+                    "Second login did not open");
+            AdminLoginScreen second = visibleWindow(AdminLoginScreen.class);
+            onScreen(() -> second.dispatchEvent(new WindowEvent(second,
+                    WindowEvent.WINDOW_CLOSING)));
+            await(() -> visibleWindow(MainMenuScreen.class) != null && !second.isDisplayable(),
+                    "Window X did not return to main menu");
+            System.out.println("PASS - closing login returns to main menu");
+            onScreen(() -> {
                 visibleWindow(MainMenuScreen.class).dispose();
                 AdminLoginScreen testLogin = new AdminLoginScreen(new QuestionController(store));
                 testLogin.setVisible(true);
@@ -146,17 +166,21 @@ public final class AdminNavigationCheck {
                         "Wrong password opened management");
                 password.setText("TestLoginOnly!2026");
                 signIn.doClick();
-                check(!testLogin.isDisplayable() && visibleWindow(QuestionManagementScreen.class) != null,
-                        "Valid login did not open management");
-                System.out.println("PASS - invalid credentials blocked and valid login opens management");
-                QuestionManagementScreen management = visibleWindow(QuestionManagementScreen.class);
+            });
+            await(() -> visibleWindow(AdminLoginScreen.class) == null && visibleWindow(QuestionManagementScreen.class) != null,
+                    "Valid login did not open management");
+            System.out.println("PASS - invalid credentials blocked and valid login opens management");
+            QuestionManagementScreen management = visibleWindow(QuestionManagementScreen.class);
+            onScreen(() -> {
                 JButton returnButton = findButton(management.getContentPane(), "Back to Main Menu");
                 check(returnButton != null, "Management back button missing");
                 returnButton.doClick();
-                check(!management.isDisplayable(), "Management remained open after exit");
-                MainMenuScreen afterManagement = visibleWindow(MainMenuScreen.class);
-                check(afterManagement != null, "Menu did not reopen after management exit");
-                findButton(afterManagement.getContentPane(), "Question Management").doClick();
+            });
+            await(() -> !management.isDisplayable(), "Management remained open after exit");
+            await(() -> visibleWindow(MainMenuScreen.class) != null, "Menu did not reopen after management exit");
+            onScreen(() -> findButton(visibleWindow(MainMenuScreen.class).getContentPane(), "Question Management").doClick());
+            await(() -> visibleWindow(AdminLoginScreen.class) != null, "Login did not reopen after management exit");
+            onScreen(() -> {
                 AdminLoginScreen fresh = visibleWindow(AdminLoginScreen.class);
                 check(fresh != null && visibleWindow(QuestionManagementScreen.class) == null,
                         "Returning to management bypassed authentication");
@@ -164,15 +188,15 @@ public final class AdminNavigationCheck {
                         "Username was retained from previous login");
                 check(field(fresh.getContentPane(), JPasswordField.class).getPassword().length == 0,
                         "Password was retained from previous login");
-                System.out.println("PASS - management re-entry requires fresh authentication");
-                System.out.println("All admin navigation checks passed.");
-            } finally {
+            });
+            System.out.println("PASS - management re-entry requires fresh authentication");
+            System.out.println("All admin navigation checks passed.");
+        } finally {
+            onScreen(() -> {
                 for (Window window : Window.getWindows()) {
                     window.dispose();
                 }
-            }
-        });
-        } finally {
+            });
             Files.deleteIfExists(file);
             Files.deleteIfExists(dir);
         }

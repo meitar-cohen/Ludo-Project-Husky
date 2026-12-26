@@ -1,6 +1,7 @@
 package View;
 
 import Controller.HistoryController;
+import Enums.HomeDestination;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -43,17 +44,10 @@ public class GameHistoryScreen extends JFrame {
         this.historyFileName = controller.getHistoryFileName();
         setTitle("Ludo - Game History");
         MainMenuScreen.applyAppIcon(this);
-        setSize(1090, 730);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setLocationRelativeTo(null);
-        setResizable(false);
-        JPanel background = new HistoryBackgroundPanel();
-        background.setLayout(new GridBagLayout());
-        HistorySurfacePanel main = new HistorySurfacePanel(Color.WHITE, 30);
-        main.setPreferredSize(new Dimension(970, 640));
+        HistorySurfacePanel main = new HistorySurfacePanel(Color.WHITE, 0);
         main.setLayout(new BorderLayout(0, 22));
         main.setBorder(new EmptyBorder(31, 37, 28, 37));
-        background.add(main);
         main.add(createHeader(), BorderLayout.NORTH);
         JPanel content = new JPanel();
         content.setOpaque(false);
@@ -63,7 +57,8 @@ public class GameHistoryScreen extends JFrame {
         content.add(createRankingPanel());
         main.add(content, BorderLayout.CENTER);
         main.add(createFooter(), BorderLayout.SOUTH);
-        setContentPane(background);
+        setContentPane(new TrophyFramePanel(main));
+        MainMenuScreen.fitToRoom(this);
         if (historySize > 0) {
             table.setRowSelectionInterval(0, 0);   // show the standings of the newest game
         }
@@ -244,10 +239,7 @@ public class GameHistoryScreen extends JFrame {
         note.setFont(new Font("Segoe UI", Font.PLAIN, 11));
         footer.add(note, BorderLayout.WEST);
         JButton back = new ModernButton("Back to Main Menu");
-        back.addActionListener(e -> {
-            new MainMenuScreen().setVisible(true);
-            dispose();
-        });
+        back.addActionListener(e -> MainMenuScreen.returnFrom(this, HomeDestination.TROPHIES));
         footer.add(back, BorderLayout.EAST);
         return footer;
     }
@@ -255,22 +247,6 @@ public class GameHistoryScreen extends JFrame {
     private static void quality(Graphics2D g) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-    }
-
-    private static class HistoryBackgroundPanel extends JPanel {
-        @Override protected void paintComponent(Graphics graphics) {
-            super.paintComponent(graphics);
-            Graphics2D g = (Graphics2D) graphics.create();
-            quality(g);
-            g.setPaint(new GradientPaint(0, 0, new Color(17, 24, 60),
-                    getWidth(), getHeight(), new Color(47, 43, 105)));
-            g.fillRect(0, 0, getWidth(), getHeight());
-            g.setColor(new Color(112, 110, 233, 38));
-            g.fillOval(-160, -140, 510, 510);
-            g.setColor(new Color(83, 154, 255, 27));
-            g.fillOval(650, 370, 500, 500);
-            g.dispose();
-        }
     }
 
     private static class HistorySurfacePanel extends JPanel {
