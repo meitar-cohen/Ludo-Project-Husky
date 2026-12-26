@@ -52,6 +52,8 @@ public final class TestRunner {
         "HomePathZeroRollCheck",
         "HomeScreenCheck",
         "HomeScreenCheck pages",
+        "HomeScreenCheck sound",
+        "HomeScreenCheck turn",
         "HomeScreenCheck simple",
         "InnerPathArrowCheck",
         "Iteration1IntegrationCheck",
@@ -104,7 +106,7 @@ public final class TestRunner {
 
     // These checks get the pictures of the igloo; all the others work with the simple menu.
     private static final List<String> CHECKS_IN_IGLOO = List.of("HomeScreenCheck", "HomeScreenCheck pages",
-            "AdminNavigationCheck");
+            "HomeScreenCheck sound", "HomeScreenCheck turn", "AdminNavigationCheck");
 
     private TestRunner() { }
 

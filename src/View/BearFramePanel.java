@@ -37,6 +37,8 @@ abstract class BearFramePanel extends JPanel implements AWTEventListener {
     /** @param place where the page is in the picture of the room, 1280 x 720 */
     BearFramePanel(String pictureName, Rectangle place, JComponent page) {
         super(null);
+        // without this the mouse is not heard over the parts of the page that are not a button or a field
+        enableEvents(AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
         picture = RoomClip.picture(pictureName);
         Rectangle all = picture != null ? place
                 : new Rectangle(60, 30, RoomMoviePanel.ROOM_WIDTH - 120, RoomMoviePanel.ROOM_HEIGHT - 60);

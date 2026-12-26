@@ -46,8 +46,12 @@ final class RoomClip {
 
     /** Reads all the pictures of the way, still compressed. */
     static RoomClip load(HomeDestination destination) throws IOException {
+        return load(destination.name().toLowerCase(Locale.ROOT) + ".clip");
+    }
+
+    static RoomClip load(String name) throws IOException {
         byte[] bytes;
-        try (InputStream in = open(destination.name().toLowerCase(Locale.ROOT) + ".clip")) {
+        try (InputStream in = open(name)) {
             bytes = in.readAllBytes();
         }
         return new RoomClip(new DataInputStream(new ByteArrayInputStream(bytes)));
@@ -89,7 +93,7 @@ final class RoomClip {
         return picture;
     }
 
-    private static InputStream open(String name) throws IOException {
+    static InputStream open(String name) throws IOException {
         InputStream in = RoomClip.class.getResourceAsStream("/resources/" + FOLDER + "/" + name);
         Path file = Paths.get("resources", FOLDER, name);
         return in != null ? in : Files.newInputStream(file);

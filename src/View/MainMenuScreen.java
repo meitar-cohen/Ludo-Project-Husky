@@ -13,6 +13,7 @@ import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.Window;
+import java.awt.event.ActionListener;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.geom.Ellipse2D;
@@ -70,6 +71,9 @@ public class MainMenuScreen extends JFrame implements FocusListener {
         if (room.hasRoom()) {
             addSpot("Power off", HomeDestination.DOOR, new Rectangle(1198, 34, 49, 49),
                     new Ellipse2D.Double(1198, 34, 49, 49));
+            Rectangle sound = RoomMoviePanel.SOUND_BUTTON;
+            addSpot("Sound", e -> changeSound(), sound, new Ellipse2D.Double(sound.x, sound.y, sound.width, sound.height));
+            room.wagTail();
         } else {
             room.setBackground(NAVY);
         }
@@ -77,6 +81,22 @@ public class MainMenuScreen extends JFrame implements FocusListener {
         getRootPane().registerKeyboardAction(e -> room.skip(), KeyStroke.getKeyStroke("ESCAPE"),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
         fitToRoom(this);
+    }
+
+    /** The tune starts with the home screen, and goes on in all its pages until a game starts. */
+    @Override public void setVisible(boolean visible) {
+        if (visible && room.hasRoom()) RoomSound.play(RoomSound.HOME);
+        super.setVisible(visible);
+    }
+
+    /** The same setting as the sound button of the game. */
+    private void changeSound() {
+        if (room.isPlaying()) {
+            if (room.isGoingBack()) room.skip();
+            return;
+        }
+        GameSound.setMuted(!GameSound.isMuted());
+        room.repaint();
     }
 
     /** Opens the home screen in the place of a page, and shows the way back from there to the sofa. */
@@ -154,9 +174,13 @@ public class MainMenuScreen extends JFrame implements FocusListener {
 
     /** @param sign the outline of the sign in the room picture; it lights up when the mouse is over the place */
     private void addSpot(String text, HomeDestination destination, Rectangle place, Shape sign) {
+        addSpot(text, e -> go(destination), place, sign);
+    }
+
+    private void addSpot(String text, ActionListener action, Rectangle place, Shape sign) {
         JButton spot = new JButton(text);
         spot.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        spot.addActionListener(e -> go(destination));
+        spot.addActionListener(action);
         if (room.hasRoom()) {
             // the sign is a part of the picture, so the button itself is not seen
             spot.setForeground(new Color(0, 0, 0, 0));
@@ -186,13 +210,9 @@ public class MainMenuScreen extends JFrame implements FocusListener {
     }
 
     private void go(HomeDestination destination) {
-        if (!isEnabled()) return;
+        // on the way to a place the signs do not answer until its page opens
+        if (!isEnabled() || room.isPlaying() && !room.isGoingBack()) return;
         wayBack = null;
-        if (room.isPlaying() && !room.isGoingBack()) {
-            room.skip();
-            return;
-        }
-        if (room.isPlaying()) room.finish();
         switch (destination) {
             case LUDO_BOARD -> goTo(destination, GameSetupScreen::new);
             case TROPHIES -> goTo(destination, GameHistoryScreen::new);
@@ -207,7 +227,10 @@ public class MainMenuScreen extends JFrame implements FocusListener {
             JFrame page = maker.get();
             nextPage = page;
             return pageBeforeOpening(page, room.getSize());
-        }, () -> changeWindow(this, (JFrame) nextPage));
+        }, () -> {
+            if (room.hasRoom()) RoomSound.play(RoomSound.PAGE);
+            changeWindow(this, (JFrame) nextPage);
+        });
     }
 
     private void goToRules() {
@@ -216,7 +239,9 @@ public class MainMenuScreen extends JFrame implements FocusListener {
             nextPage = rules;
             return pageBeforeOpening(rules, room.getSize());
         }, () -> {
+            if (room.hasRoom()) RoomSound.play(RoomSound.PAGE);
             nextPage.setVisible(true);         // waits until the rules are closed
+            if (room.hasRoom()) RoomSound.play(RoomSound.HOME);
             room.playBack(HomeDestination.TV,
                     RoomMoviePanel.pictureOf(((RootPaneContainer) nextPage).getContentPane()));
         });
