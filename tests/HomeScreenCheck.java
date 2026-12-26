@@ -10,8 +10,11 @@ import View.QuestionManagementScreen;
 import View.QuickRulesDialog;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,6 +56,7 @@ public final class HomeScreenCheck {
                 checkNewGamePages();
             } else {
                 Thread.sleep(300);
+                checkSignsUnderMouse();
                 checkWayThereAndBack("Game Rules", QuickRulesDialog.class, "Got it");
                 checkWayThereAndBack("Question Management", AdminLoginScreen.class, "Back to Main Menu");
                 checkWayThereAndBack("Game History", GameHistoryScreen.class, "Back to Main Menu");
@@ -82,6 +86,75 @@ public final class HomeScreenCheck {
         onScreen(() -> button("Back to Main Menu").doClick());
         check(open(MainMenuScreen.class) != null && open(GameHistoryScreen.class) == null,
                 "without pictures the menu returns at once");
+    }
+
+    /** The sign under the mouse lights up and grows, only that sign, and it returns when the mouse leaves. */
+    private static void checkSignsUnderMouse() throws Exception {
+        String[] signs = {"New Game", "Game History", "Question Management", "Game Rules", "Exit", "Power off"};
+        onScreen(() -> open(MainMenuScreen.class).setEnabled(false));     // the real mouse must not light a sign during the check
+        for (String sign : signs) mouseOver(sign, false);
+        BufferedImage before = menuPicture();
+        for (String sign : signs) {
+            long start = System.nanoTime();
+            mouseOver(sign, true);
+            check((System.nanoTime() - start) / 1_000_000 < FIRST_MOVE_MILLIS, sign + ": the sign answers in less than a second");
+            BufferedImage lit = menuPicture();
+            Rectangle place = button(sign).getBounds();
+            Rectangle around = new Rectangle(place);
+            around.grow(45, 45);
+            int brighter = 0, darker = 0, far = 0;
+            for (int y = 0; y < before.getHeight(); y++) {
+                for (int x = 0; x < before.getWidth(); x++) {
+                    int change = light(lit.getRGB(x, y)) - light(before.getRGB(x, y));
+                    if (change != 0 && !around.contains(x, y)) far++;
+                    else if (change > 20) brighter++;
+                    else if (change < -20) darker++;
+                }
+            }
+            check(brighter > 700 && brighter > 2 * darker, sign + ": the sign lights up under the mouse");
+            check(far == 0, sign + ": the rest of the room does not change");
+            mouseOver(sign, false);
+            check(same(before, menuPicture()), sign + ": the sign returns when the mouse leaves");
+        }
+        mouseOver("Exit", true);
+        onScreen(() -> open(MainMenuScreen.class).setEnabled(true));
+        press("Game Rules");
+        await(() -> open(QuickRulesDialog.class) != null, "the rules do not open");
+        press("Got it");
+        await(() -> isPlaying(), "the way back is not shown");
+        await(() -> !isPlaying(), "he does not get back to the sofa");
+        onScreen(() -> check(button("Exit").getModel().isRollover() == (button("Exit").getMousePosition() != null),
+                "after the way back only a sign that is really under the mouse is lit"));
+    }
+
+    /** The mouse comes to a sign or leaves it, and the light of the sign gets to its end. */
+    private static void mouseOver(String sign, boolean over) throws Exception {
+        onScreen(() -> button(sign).dispatchEvent(new MouseEvent(button(sign),
+                over ? MouseEvent.MOUSE_ENTERED : MouseEvent.MOUSE_EXITED, System.currentTimeMillis(), 0, 5, 5, 0, false)));
+        await(() -> button(sign).getClientProperty("room.light").equals(over ? 1.0 : 0.0),
+                sign + ": the sign does not answer to the mouse");
+    }
+
+    private static BufferedImage menuPicture() throws Exception {
+        Container room = content(open(MainMenuScreen.class));
+        BufferedImage picture = new BufferedImage(room.getWidth(), room.getHeight(), BufferedImage.TYPE_INT_RGB);
+        onScreen(() -> {
+            Graphics2D g = picture.createGraphics();
+            room.paint(g);
+            g.dispose();
+        });
+        return picture;
+    }
+
+    private static int light(int rgb) {
+        return (rgb >> 16 & 255) + (rgb >> 8 & 255) + (rgb & 255);
+    }
+
+    private static boolean same(BufferedImage one, BufferedImage two) {
+        for (int y = 0; y < one.getHeight(); y++) {
+            for (int x = 0; x < one.getWidth(); x++) if (one.getRGB(x, y) != two.getRGB(x, y)) return false;
+        }
+        return true;
     }
 
     private static void checkWayThereAndBack(String sign, Class<? extends Window> page, String back) throws Exception {

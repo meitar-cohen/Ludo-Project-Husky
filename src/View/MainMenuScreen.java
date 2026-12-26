@@ -9,10 +9,13 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
+import java.awt.Polygon;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.Window;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
+import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,15 +51,25 @@ public class MainMenuScreen extends JFrame implements FocusListener {
         setTitle("Ludo - Play. Learn. Win.");
         applyAppIcon(this);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        addSpot("New Game", HomeDestination.LUDO_BOARD, new Rectangle(626, 448, 180, 98));
+        addSpot("New Game", HomeDestination.LUDO_BOARD, new Rectangle(626, 448, 180, 98),
+                new Rectangle(675, 504, 102, 20));
         // SRS 3.2.8.3.4 - the game history screen reads the saved games from the history file.
-        addSpot("Game History", HomeDestination.TROPHIES, new Rectangle(390, 190, 176, 198));
+        addSpot("Game History", HomeDestination.TROPHIES, new Rectangle(390, 190, 176, 198),
+                new Polygon(new int[]{396, 440, 540, 547, 548, 540, 403, 394},
+                        new int[]{196, 194, 192, 198, 222, 229, 233, 226}, 8));
         // ניהול שאלות מוצג בתפריט, אך נפתח רק לאחר אימות מנהל.
-        addSpot("Question Management", HomeDestination.COMPUTER, new Rectangle(1040, 205, 195, 205));
-        addSpot("Game Rules", HomeDestination.TV, new Rectangle(92, 196, 222, 248));
-        addSpot("Exit", HomeDestination.DOOR, new Rectangle(736, 140, 157, 276));
+        addSpot("Question Management", HomeDestination.COMPUTER, new Rectangle(1040, 205, 195, 205),
+                new Polygon(new int[]{1048, 1100, 1216, 1228, 1229, 1220, 1145, 1052, 1047},
+                        new int[]{214, 216, 222, 230, 270, 281, 272, 261, 254}, 9));
+        addSpot("Game Rules", HomeDestination.TV, new Rectangle(92, 196, 222, 248),
+                new Polygon(new int[]{115, 175, 252, 258, 258, 250, 130, 121},
+                        new int[]{205, 200, 199, 206, 238, 246, 259, 254}, 8));
+        addSpot("Exit", HomeDestination.DOOR, new Rectangle(736, 132, 157, 284),
+                new Polygon(new int[]{744, 795, 872, 881, 881, 874, 750, 743},
+                        new int[]{138, 135, 133, 139, 170, 174, 174, 168}, 8));
         if (room.hasRoom()) {
-            addSpot("Power off", HomeDestination.DOOR, new Rectangle(1198, 34, 49, 49));
+            addSpot("Power off", HomeDestination.DOOR, new Rectangle(1198, 34, 49, 49),
+                    new Ellipse2D.Double(1198, 34, 49, 49));
         } else {
             room.setBackground(NAVY);
         }
@@ -139,7 +152,8 @@ public class MainMenuScreen extends JFrame implements FocusListener {
         }
     }
 
-    private void addSpot(String text, HomeDestination destination, Rectangle place) {
+    /** @param sign the outline of the sign in the room picture; it lights up when the mouse is over the place */
+    private void addSpot(String text, HomeDestination destination, Rectangle place, Shape sign) {
         JButton spot = new JButton(text);
         spot.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         spot.addActionListener(e -> go(destination));
@@ -152,6 +166,7 @@ public class MainMenuScreen extends JFrame implements FocusListener {
             spot.setBorder(BorderFactory.createLineBorder(new Color(255, 236, 190), 2, true));
             spot.setBorderPainted(false);
             spot.addFocusListener(this);
+            room.lightUp(spot, sign);
         } else {
             spot.setFont(new Font("Segoe UI", Font.BOLD, 19));
             place = new Rectangle(440, 150 + room.getComponentCount() * 84, 400, 66);
