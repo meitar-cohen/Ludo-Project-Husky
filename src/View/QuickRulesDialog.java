@@ -141,6 +141,7 @@ public class QuickRulesDialog extends JDialog {
         scroll.setBorder(null);
         scroll.getViewport().setBackground(CANVAS);
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        ModernScrollBarUI.apply(scroll);
         scroll.getVerticalScrollBar().setUnitIncrement(16);
         return scroll;
     }
