@@ -63,7 +63,11 @@ public final class SurpriseAnimationPanel extends JPanel {
         g.scale(scale,scale);
         g.clip(new RoundRectangle2D.Double(0,0,SurpriseSceneArt.W,SurpriseSceneArt.H,28,28));
         SurpriseSceneArt.backdrop(g,visual.accent(),t);
-        SurpriseSceneArt.placeholder(g,visual,t);
+        switch(visual.type()){
+            case GO_TO_FINISH -> SurpriseRewardScenes.finish(g,visual,t);
+            case EXTRA_ULTRABOOST_TURN -> SurpriseRewardScenes.ultraBoost(g,visual,t);
+            default -> SurpriseSceneArt.placeholder(g,visual,t);
+        }
         g.dispose();
     }
 }

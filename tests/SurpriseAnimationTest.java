@@ -84,4 +84,27 @@ public class SurpriseAnimationTest {
             assertEquals(0,frame.getRGB(0,0)>>>24);
         }
     }
+    private static int differentPixels(BufferedImage a,BufferedImage b) {
+        int different=0;
+        for(int y=0;y<a.getHeight();y++)for(int x=0;x<a.getWidth();x++)
+            if(a.getRGB(x,y)!=b.getRGB(x,y))different++;
+        return different;
+    }
+
+    @Test public void bothRewardScenesChangeThroughoutTheReveal() {
+        for(SurpriseEventType effect:new SurpriseEventType[]{
+                SurpriseEventType.GO_TO_FINISH,SurpriseEventType.EXTRA_ULTRABOOST_TURN}){
+            SurpriseVisual v=visual(effect,-1,-1,0);
+            assertTrue(differentPixels(paint(v,0,380,150),paint(v,.65,380,150))>2500);
+            assertTrue(differentPixels(paint(v,.65,380,150),paint(v,1,380,150))>1000);
+        }
+    }
+
+    @Test public void rewardIllustrationsAreDistinct() {
+        BufferedImage finish=paint(visual(SurpriseEventType.GO_TO_FINISH,-1,-1,0),.85,380,150);
+        BufferedImage boost=paint(visual(SurpriseEventType.EXTRA_ULTRABOOST_TURN,-1,-1,0),.85,380,150);
+        assertTrue(differentPixels(finish,boost)>10000);
+        assertEquals("EXTRA ROLL",visual(SurpriseEventType.EXTRA_ULTRABOOST_TURN,-1,-1,0).resultLabel());
+    }
+
 }
