@@ -11,7 +11,8 @@ import org.junit.runners.Suite;
     SurpriseEngineTest.class,
     TurnControllerTest.class,
     MovementControllerTest.class,
-    QuestionFileCreationTest.class
+    QuestionFileCreationTest.class,
+    TutorialControllerTest.class
 })
 public class AllJUnitTests {
 }
