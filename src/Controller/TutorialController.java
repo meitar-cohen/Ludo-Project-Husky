@@ -2,6 +2,10 @@ package Controller;
 
 import Enums.RollAction;
 import Enums.Stage;
+import Enums.SquareType;
+import Model.BoardGeometry;
+import Model.Square;
+import java.awt.Point;
 import Enums.TutorialLesson;
 import Model.Game;
 import Model.Piece;
@@ -32,6 +36,8 @@ public final class TutorialController {
     private Outcome outcome;
     private int stepDie;
     private int eligiblePawn;
+    private int destinationStep;
+    private final List<Point> route = BoardGeometry.innerPath(0);
 
     public TutorialController() {
         loadLesson(0);
@@ -49,16 +55,66 @@ public final class TutorialController {
         outcome = Outcome.NONE;
         stepDie = 0;
         eligiblePawn = -1;
+        destinationStep = -1;
+        for (int corner = 0; corner < 4; corner++) {
+            game.getBoard().putSpecialSquare(route.get(corner * 13), new Square(SquareType.START,null,corner));
+            game.getBoard().putSpecialSquare(route.get((corner * 13 + 8) % 52), new Square(SquareType.STAR,null,corner));
+            game.getBoard().putSpecialSquare(route.get((corner * 13 + 50) % 52), new Square(SquareType.ARROW,null,corner));
+        }
 
         switch (LESSONS[index]) {
-            case MOVE_PAWN, THREE_SIXES -> {
-                Piece pawn = game.getPlayer(STUDENT).getPiece(0);
-                pawn.setOnBoard(true);
-                pawn.setSteps(0);
-                game.setPiecesInCastle(3);
+            case MOVE_PAWN, THREE_SIXES -> placePawn(STUDENT,0,0);
+            case CAPTURE -> { placePawn(STUDENT,0,1); placePawn(1,0,18); }
+            case STAR_PROTECTION -> { placePawn(STUDENT,0,4); placePawn(1,0,21); }
+            case OWN_ARROW_PROTECTION -> { placePawn(STUDENT,0,33); placePawn(1,0,50); }
+            case OTHER_ARROW_CAPTURE -> { placePawn(STUDENT,0,7); placePawn(1,0,24); }
+            case DOUBLE_BLOCK, BLOCK_CHOOSE_ANOTHER -> {
+                placePawn(STUDENT,0,1); placePawn(1,0,16); placePawn(1,1,16);
+                if(LESSONS[index]==TutorialLesson.BLOCK_CHOOSE_ANOTHER) placePawn(STUDENT,1,15);
             }
             default -> { /* starting with all pawns in the castle */ }
         }
+    }
+
+    private void placePawn(int player,int slot,int step) {
+        Piece pawn=game.getPlayer(player).getPiece(slot);
+        pawn.setOnBoard(true);
+        pawn.setSteps(step);
+        game.setPiecesInCastle(player,game.getPiecesInCastle(player)-1);
+    }
+
+    private static int corner(int player) { return player==0?3:2; }
+
+    private Point squareAt(int player,int step) {
+        if(step<0 || step>=INNER_ROUTE_SIZE) return null;
+        return route.get(Math.floorMod(corner(player)*13+step,INNER_ROUTE_SIZE));
+    }
+
+    private Point[][] boardPositions() {
+        Point[][] positions=new Point[game.getPlayerCount()][Game.PIECES_PER_PLAYER];
+        for(int player=0;player<positions.length;player++) {
+            for(int slot=0;slot<Game.PIECES_PER_PLAYER;slot++) {
+                Piece pawn=game.getPlayer(player).getPiece(slot);
+                if(pawn.isOnBoard() && !pawn.isInHomePath())
+                    positions[player][slot]=squareAt(player,pawn.getSteps());
+            }
+        }
+        return positions;
+    }
+
+    private boolean protectedFor(Point position,int player) {
+        Square square=game.getBoard().getSpecialSquare(position);
+        return square!=null && BoardCollisionRules.protectedFor(square.getType(),
+                square.getDirection(),corner(player));
+    }
+
+    private Outcome resolveLanding(int slot) {
+        Point position=boardPositions()[STUDENT][slot];
+        int opponent=1;
+        int victim=BoardCollisionRules.singlePawnAt(boardPositions()[opponent],position);
+        if(victim<0) return Outcome.MOVE_COMPLETE;
+        if(protectedFor(position,STUDENT) || protectedFor(position,opponent)) return Outcome.PROTECTED;
+        return movement.sendPieceToCastle(opponent,victim)?Outcome.CAPTURED:Outcome.MOVE_COMPLETE;
     }
 
     /** Rolls the fixed exercise die only when the instruction calls for it. */
@@ -66,7 +122,7 @@ public final class TutorialController {
         if (action != Action.ROLL) return false;
 
         stepDie = switch (LESSONS[index]) {
-            case ROLL_DICE, MOVE_PAWN -> 4;
+            case ROLL_DICE, MOVE_PAWN, CAPTURE, STAR_PROTECTION, OWN_ARROW_PROTECTION, OTHER_ARROW_CAPTURE, DOUBLE_BLOCK, BLOCK_CHOOSE_ANOTHER -> 4;
             case LEAVE_CASTLE, THREE_SIXES -> 6;
         };
 
@@ -92,6 +148,25 @@ public final class TutorialController {
         }
         action = Action.SELECT_PAWN;
         eligiblePawn = 0;
+        if(result==RollAction.TAKE_OUT) destinationStep=0;
+        else {
+            // If a full rolled move is available, the live game does not allow a
+            // shortened move toward an opponent's Double Block.
+            for(int slot=0;slot<Game.PIECES_PER_PLAYER;slot++) {
+                int candidate=movement.validatePieceMove(slot,INNER_ROUTE_SIZE);
+                if(candidate<0) continue;
+                int origin=game.getPlayer(STUDENT).getPiece(slot).getSteps();
+                if(BoardCollisionRules.lastFreeStep(boardPositions(),STUDENT,origin,candidate,
+                        step->squareAt(STUDENT,step))==candidate) {
+                    eligiblePawn=slot;
+                    break;
+                }
+            }
+            int from=game.getPlayer(STUDENT).getPiece(eligiblePawn).getSteps();
+            int wanted=movement.validatePieceMove(eligiblePawn,INNER_ROUTE_SIZE);
+            destinationStep=BoardCollisionRules.lastFreeStep(boardPositions(),STUDENT,from,wanted,
+                    step->squareAt(STUDENT,step));
+        }
         outcome = result == RollAction.TAKE_OUT
                 ? Outcome.SELECT_CASTLE_PAWN : Outcome.SELECT_BOARD_PAWN;
         return true;
@@ -102,16 +177,23 @@ public final class TutorialController {
         if (action != Action.SELECT_PAWN || player != STUDENT || slot != eligiblePawn) {
             return false;
         }
+        Outcome moveOutcome=Outcome.MOVE_COMPLETE;
         if (game.getStage() == Stage.TAKE_OUT) {
             if (!movement.takeOutActivePiece(slot)) return false;
         } else if (game.getStage() == Stage.MOVE) {
-            int target = movement.validatePieceMove(slot, INNER_ROUTE_SIZE);
-            if (target < 0 || !movement.movePiece(slot, target, INNER_ROUTE_SIZE)) return false;
+            int target=movement.validatePieceMove(slot,INNER_ROUTE_SIZE);
+            int from=game.getPlayer(STUDENT).getPiece(slot).getSteps();
+            if(target<0) return false;
+            int reachable=BoardCollisionRules.lastFreeStep(boardPositions(),STUDENT,from,target,
+                    step->squareAt(STUDENT,step));
+            if(reachable==from || !movement.movePiece(slot,reachable,INNER_ROUTE_SIZE)) return false;
+            moveOutcome=reachable<target?Outcome.BLOCK_STOP:resolveLanding(slot);
         } else {
             return false;
         }
 
         eligiblePawn = -1;
+        destinationStep = -1;
         if (turns.hasExtraTurn()) {
             turns.grantExtraTurn();
             if (LESSONS[index] == TutorialLesson.THREE_SIXES) {
@@ -122,7 +204,7 @@ public final class TutorialController {
             }
         } else {
             turns.passTurn();
-            complete(Outcome.MOVE_COMPLETE);
+            complete(moveOutcome);
         }
         return true;
     }
@@ -131,6 +213,7 @@ public final class TutorialController {
         outcome = result;
         action = Action.CONTINUE;
         eligiblePawn = -1;
+        destinationStep = -1;
     }
 
     /** The learner cannot skip an exercise using Next. */
@@ -165,6 +248,6 @@ public final class TutorialController {
         }
         return new TutorialSnapshot(LESSONS[index], index, LESSONS.length,
                 action, outcome, stepDie, game.getCurrentPlayer(),
-                game.getConsecutiveSixes(), eligiblePawn, pawns);
+                game.getConsecutiveSixes(), eligiblePawn, destinationStep, pawns);
     }
 }

@@ -136,14 +136,32 @@ public final class AcademyPanel extends JPanel {
             case LEAVE_CASTLE -> "Bring a pawn out";
             case MOVE_PAWN -> "Move your pawn";
             case THREE_SIXES -> "Three sixes in a row";
+            case CAPTURE -> "Capture an opponent";
+            case STAR_PROTECTION -> "Safe star squares";
+            case OWN_ARROW_PROTECTION -> "Own-colour arrows";
+            case OTHER_ARROW_CAPTURE -> "Other-colour arrows";
+            case DOUBLE_BLOCK -> "Double Block";
+            case BLOCK_CHOOSE_ANOTHER -> "Choose a free pawn";
         }));
         String prompt=switch(s.action()) {
             case ROLL -> s.consecutiveSixes()>0
                     ?"You earned another roll. Press Roll Dice again."
-                    :"Press Roll Dice to see what happens in this exercise.";
+                    :switch(s.lesson()) {
+                        case CAPTURE -> "Roll the die to reach the blue pawn on a regular square.";
+                        case STAR_PROTECTION -> "The blue pawn is standing on a safe star. Roll the die.";
+                        case OWN_ARROW_PROTECTION -> "Blue is standing on its own blue arrow. Roll the die.";
+                        case OTHER_ARROW_CAPTURE -> "Blue is standing on a green arrow, not its own colour. Roll the die.";
+                        case DOUBLE_BLOCK -> "Two blue pawns share a square. Roll the die to approach their block.";
+                        case BLOCK_CHOOSE_ANOTHER -> "One red pawn is blocked, but the other has a clear route. Roll the die.";
+                        default -> "Press Roll Dice to see what happens in this exercise.";
+                    };
             case SELECT_PAWN -> s.outcome()==TutorialSnapshot.Outcome.SELECT_CASTLE_PAWN
                     ?"You rolled a 6! Click the highlighted red pawn in the castle."
-                    :"Click the highlighted red pawn. The golden squares show its route.";
+                    :s.lesson()==Enums.TutorialLesson.DOUBLE_BLOCK
+                        ?"Click the highlighted red pawn. Watch where it stops before the two blue pawns."
+                        :s.lesson()==Enums.TutorialLesson.BLOCK_CHOOSE_ANOTHER
+                            ?"Select the highlighted red pawn with a free route. You must use the full roll if possible."
+                            :"Click the highlighted red pawn. The golden squares show its route.";
             case CONTINUE -> "Well done! Select Next to try the next exercise.";
             case FINISHED -> "You completed the available practice exercises. Return to Academy Menu or practise again.";
         };
@@ -152,8 +170,17 @@ public final class AcademyPanel extends JPanel {
         outcome.setText(wrapped(switch(s.outcome()) {
             case NEED_SIX -> "No pawn is on the board. You need a 6 to leave the castle; the turn passes.";
             case EXTRA_ROLL -> "A 6 earns an extra roll.";
-            case MOVE_COMPLETE -> "Pawn moved "+s.stepDie()+" squares. Your turn ends.";
+            case MOVE_COMPLETE -> s.lesson()==Enums.TutorialLesson.BLOCK_CHOOSE_ANOTHER
+                    ?"You used the full roll instead of stopping at a Double Block. Your turn ends."
+                    :"Pawn moved "+s.stepDie()+" squares. Your turn ends.";
             case THIRD_SIX_CANCELLED -> "The third 6 is cancelled. Your pawn stays where it was, and Blue takes the turn.";
+            case CAPTURED -> s.lesson()==Enums.TutorialLesson.OTHER_ARROW_CAPTURE
+                    ?"An arrow protects only its own colour. Blue returns to the castle."
+                    :"You landed on an opponent on a regular square. Blue returns to the castle.";
+            case PROTECTED -> s.lesson()==Enums.TutorialLesson.OWN_ARROW_PROTECTION
+                    ?"Blue is safe on its own arrow. Both pawns remain on the square."
+                    :"The star protects both pawns. No capture occurs.";
+            case BLOCK_STOP -> "A Double Block cannot be crossed or landed on. With no other move available, Red stops one square before it.";
             default -> "";
         }));
         roll.setEnabled(s.action()==Action.ROLL);

@@ -135,16 +135,102 @@ public class TutorialControllerTest {
         assertEquals(castleLesson().snapshot(), tutorial.snapshot());
     }
 
-    @Test
-    public void completedLastLessonCannotAdvanceTwice() {
-        TutorialController tutorial = sixesLesson();
-        tutorial.roll();
-        tutorial.selectPawn(0, 0);
-        tutorial.roll();
-        tutorial.selectPawn(0, 0);
-        tutorial.roll();
+    private TutorialController advanced(TutorialLesson lesson) {
+        TutorialController tutorial=sixesLesson();
+        for(int i=0;i<2;i++) {
+            assertTrue(tutorial.roll());
+            assertTrue(tutorial.selectPawn(0,0));
+        }
+        assertTrue(tutorial.roll());
         assertTrue(tutorial.next());
-        assertEquals(Action.FINISHED, tutorial.snapshot().action());
+        while(tutorial.snapshot().lesson()!=lesson) {
+            assertTrue(tutorial.roll());
+            assertTrue(tutorial.selectPawn(0,tutorial.snapshot().eligiblePawn()));
+            assertTrue(tutorial.next());
+        }
+        return tutorial;
+    }
+
+    private TutorialSnapshot playAdvanced(TutorialLesson lesson) {
+        TutorialController tutorial=advanced(lesson);
+        assertTrue(tutorial.roll());
+        assertTrue(tutorial.selectPawn(0,tutorial.snapshot().eligiblePawn()));
+        assertEquals(Action.CONTINUE,tutorial.snapshot().action());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        return tutorial.snapshot();
+    }
+
+    @Test public void landingOnRegularSquareCapturesBlue() {
+        TutorialSnapshot result=playAdvanced(TutorialLesson.CAPTURE);
+        assertEquals(Outcome.CAPTURED,result.outcome());
+        assertEquals(5,result.pawns().get(0).step());
+        assertEquals(PieceState.CASTLE,result.pawns().get(4).state());
+        assertEquals(0,result.pawns().get(4).step());
+    }
+
+    @Test public void starProtectsOpponent() {
+        TutorialSnapshot result=playAdvanced(TutorialLesson.STAR_PROTECTION);
+        assertEquals(Outcome.PROTECTED,result.outcome());
+        assertEquals(8,result.pawns().get(0).step());
+        assertEquals(PieceState.BOARD,result.pawns().get(4).state());
+        assertEquals(21,result.pawns().get(4).step());
+    }
+
+    @Test public void arrowProtectsMatchingColor() {
+        TutorialSnapshot result=playAdvanced(TutorialLesson.OWN_ARROW_PROTECTION);
+        assertEquals(Outcome.PROTECTED,result.outcome());
+        assertEquals(37,result.pawns().get(0).step());
+        assertEquals(50,result.pawns().get(4).step());
+        assertEquals(PieceState.BOARD,result.pawns().get(4).state());
+    }
+
+    @Test public void arrowOfThirdColorDoesNotPreventCapture() {
+        TutorialSnapshot result=playAdvanced(TutorialLesson.OTHER_ARROW_CAPTURE);
+        assertEquals(Outcome.CAPTURED,result.outcome());
+        assertEquals(11,result.pawns().get(0).step());
+        assertEquals(PieceState.CASTLE,result.pawns().get(4).state());
+    }
+
+    @Test public void doubleBlockLimitsMovementAndPreview() {
+        TutorialController tutorial=advanced(TutorialLesson.DOUBLE_BLOCK);
+        assertTrue(tutorial.roll());
+        assertEquals(2,tutorial.snapshot().destinationStep());
+        assertTrue(tutorial.selectPawn(0,0));
+        TutorialSnapshot result=tutorial.snapshot();
+        assertEquals(Outcome.BLOCK_STOP,result.outcome());
+        assertEquals(2,result.pawns().get(0).step());
+        assertEquals(16,result.pawns().get(4).step());
+        assertEquals(16,result.pawns().get(5).step());
+        assertEquals(PieceState.BOARD,result.pawns().get(4).state());
+        assertEquals(PieceState.BOARD,result.pawns().get(5).state());
+    }
+
+    @Test public void freePawnMustBeChosenInsteadOfBlockedPawn() {
+        TutorialController tutorial=advanced(TutorialLesson.BLOCK_CHOOSE_ANOTHER);
+        assertTrue(tutorial.roll());
+        TutorialSnapshot before=tutorial.snapshot();
+        assertEquals(1,before.eligiblePawn());
+        assertFalse(tutorial.selectPawn(0,0));
+        assertEquals(before,tutorial.snapshot());
+        assertTrue(tutorial.selectPawn(0,1));
+        assertEquals(1,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(19,tutorial.snapshot().pawns().get(1).step());
+    }
+
+    @Test public void retryRestoresCapturedOpponent() {
+        TutorialController tutorial=advanced(TutorialLesson.CAPTURE);
+        TutorialSnapshot before=tutorial.snapshot();
+        tutorial.roll();tutorial.selectPawn(0,0);
+        tutorial.retry();
+        assertEquals(before,tutorial.snapshot());
+    }
+
+    @Test public void completedLastLessonCannotAdvanceTwice() {
+        TutorialController tutorial=advanced(TutorialLesson.BLOCK_CHOOSE_ANOTHER);
+        assertTrue(tutorial.roll());
+        assertTrue(tutorial.selectPawn(0,1));
+        assertTrue(tutorial.next());
+        assertEquals(Action.FINISHED,tutorial.snapshot().action());
         assertFalse(tutorial.next());
         assertFalse(tutorial.roll());
     }

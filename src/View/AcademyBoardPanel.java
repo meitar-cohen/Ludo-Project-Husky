@@ -57,20 +57,33 @@ final class AcademyBoardPanel extends JPanel {
     private int top() { return (getHeight()-side())/2; }
     private double cell() { return side()/15.0; }
     private static int start(int player) { return player==0?39:26; }
+    private static int routeIndex(Pawn pawn) {return Math.floorMod(start(pawn.player())+pawn.step(),52);}
+    private List<Pawn> occupants(int index) {
+        return state.pawns().stream().filter(p->p.state()==PieceState.BOARD && routeIndex(p)==index).toList();
+    }
 
     @Override public void doLayout() {
         if (state==null) return;
         double c=cell();
         for (Pawn pawn:state.pawns()) {
             double x, y;
+            double size=1.02;
             if (pawn.state()==PieceState.CASTLE) {
                 x=(pawn.player()==0?1.8:10.8)+(pawn.slot()%2)*2.4;
                 y=10.8+(pawn.slot()/2)*2.4;
+                size=1.45;
             } else {
-                Point p=route.get(Math.floorMod(start(pawn.player())+pawn.step(),route.size()));
+                Point p=route.get(routeIndex(pawn));
                 x=p.x+.5; y=p.y+.5;
+                List<Pawn> stack=occupants(routeIndex(pawn));
+                if(stack.size()>1) {
+                    int i=stack.indexOf(pawn);
+                    size=stack.size()==2?.64:.46;
+                    x+=((i%2)*2-1)*(stack.size()==2?.23:.24);
+                    if(stack.size()>2) y+=((i/2)*2-1)*.24;
+                }
             }
-            int d=Math.max(15,(int)(c*(pawn.state()==PieceState.CASTLE?1.45:1.02)));
+            int d=Math.max(15,(int)(c*size));
             pawns[pawn.player()][pawn.slot()].setBounds(
                     (int)(left()+x*c-d/2.0),(int)(top()+y*c-d/2.0),d,d);
         }
@@ -114,6 +127,9 @@ final class AcademyBoardPanel extends JPanel {
             tile(g,arrow.x,arrow.y,blend(COLORS[k],Color.WHITE,.65));
             symbol(g,arrow,k==0?"→":k==1?"↓":k==2?"←":"↑",COLORS[k]);
             symbol(g,p,"#",Color.WHITE);
+            Point star=route.get((k*13+8)%52);
+            tile(g,star.x,star.y,new Color(251,240,201));
+            paintStar(g,star);
         }
         g.setColor(new Color(28,53,88));
         g.fill(new RoundRectangle2D.Double(6.05,6.05,2.9,2.9,.55,.55));
@@ -123,10 +139,30 @@ final class AcademyBoardPanel extends JPanel {
         if(state!=null && state.action()==Action.SELECT_PAWN) {
             Pawn pawn=state.pawns().get(state.eligiblePawn());
             if(pawn.state()==PieceState.CASTLE) glowTile(g,route.get(39));
-            else for(int i=1;i<=state.stepDie();i++)
-                glowTile(g,route.get(Math.floorMod(39+pawn.step()+i,52)));
+            else for(int i=pawn.step()+1;i<=state.destinationStep();i++)
+                glowTile(g,route.get(Math.floorMod(39+i,52)));
+        }
+        if(state!=null) for(int index=0;index<route.size();index++) {
+            List<Pawn> stack=occupants(index);
+            if(stack.size()>=2 && stack.stream().map(Pawn::player).distinct().count()==1) {
+                Point p=route.get(index);
+                g.setColor(new Color(59,138,243));
+                g.setStroke(new BasicStroke(.09f));
+                g.draw(new RoundRectangle2D.Double(p.x+.04,p.y+.04,.92,.92,.15,.15));
+            }
         }
         g.dispose();
+    }
+
+    private static void paintStar(Graphics2D g,Point p) {
+        java.awt.geom.Path2D star=new java.awt.geom.Path2D.Double();
+        for(int i=0;i<10;i++){
+            double angle=-Math.PI/2+i*Math.PI/5,r=i%2==0?.4:.17;
+            double x=p.x+.5+Math.cos(angle)*r,y=p.y+.5+Math.sin(angle)*r;
+            if(i==0) star.moveTo(x,y);else star.lineTo(x,y);
+        }
+        star.closePath();g.setColor(new Color(244,185,34));g.fill(star);
+        g.setColor(new Color(170,113,16));g.setStroke(new BasicStroke(.045f));g.draw(star);
     }
 
     private static void glowTile(Graphics2D g,Point p) {

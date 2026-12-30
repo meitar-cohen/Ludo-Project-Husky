@@ -433,21 +433,7 @@ public class GameController {
     }
 
     private static int blockOwner(Point[][] positions, Point square) {
-        if (square == null) {
-            return -1;
-        }
-        for (int player = 0; player < positions.length; player++) {
-            int count = 0;
-            for (Point position : positions[player]) {
-                if (square.equals(position)) {
-                    count++;
-                }
-            }
-            if (count >= 2) {
-                return player;
-            }
-        }
-        return -1;
+        return BoardCollisionRules.blockOwner(positions, square);
     }
 
     public boolean isDoubleBlock(Point position) {
@@ -485,19 +471,8 @@ public class GameController {
                 || fromStep == toStep) {
             return toStep;
         }
-        int direction = toStep > fromStep ? 1 : -1;
-        Point[][] positions = allBoardPositions();
-        for (int step = fromStep + direction; step != toStep + direction; step += direction) {
-            Point square = squareAtStep(playerIndex, piece, step);
-            if (square == null) {
-                break; // the private home path cannot hold a block
-            }
-            int owner = blockOwner(positions, square);
-            if (owner >= 0 && owner != playerIndex) {
-                return step - direction;
-            }
-        }
-        return toStep;
+        return BoardCollisionRules.lastFreeStep(allBoardPositions(), playerIndex, fromStep, toStep,
+                step -> squareAtStep(playerIndex, piece, step));
     }
 
     /** The owner of the block that stops the move, or -1 (used for the message to the player). */
@@ -656,17 +631,9 @@ public class GameController {
      */
     public boolean isProtectedSquareForPlayer(Point position, int playerIndex) {
         SquareType type = getSpecialSquareType(position);
-        if (type == SquareType.STAR
-                || type == SquareType.START
-                || type == SquareType.SURPRISE) {
-            return true;
-        }
-        if (type == SquareType.ARROW) {
-            int arrowCorner = arrowOwnerCorner(position);
-            int playerCorner = cornerOf(game.getPlayer(playerIndex).getColor());
-            return arrowCorner >= 0 && arrowCorner == playerCorner;
-        }
-        return false;
+        int arrowCorner = type == SquareType.ARROW ? arrowOwnerCorner(position) : -1;
+        return BoardCollisionRules.protectedFor(type, arrowCorner,
+                cornerOf(game.getPlayer(playerIndex).getColor()));
     }
 
     private int arrowOwnerCorner(Point position) {
@@ -705,16 +672,12 @@ public class GameController {
             if (player == movingPlayer || isProtectedSquareForPlayer(position, player)) {
                 continue;
             }
-            int found = -1;
-            int count = 0;
+            Point[] opponentPositions = new Point[PIECES_PER_PLAYER];
             for (int piece = 0; piece < PIECES_PER_PLAYER; piece++) {
-                if (position.equals(getPieceBoardPosition(player, piece))) {
-                    found = piece;
-                    count++;
-                }
+                opponentPositions[piece] = getPieceBoardPosition(player, piece);
             }
-            // two pieces of one player on a square are a block, not a single piece
-            if (count == 1 && runCommand(new CaptureCommand(game, pieces, player, found))) {
+            int found = BoardCollisionRules.singlePawnAt(opponentPositions, position);
+            if (found >= 0 && runCommand(new CaptureCommand(game, pieces, player, found))) {
                 // "capture" event: {attacker player, attacker piece, victim player, victim piece, square x, square y}
                 stateObservers.firePropertyChange(CAPTURE_EVENT, null,
                         new int[]{movingPlayer, movingPiece, player, found, position.x, position.y});

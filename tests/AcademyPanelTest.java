@@ -125,8 +125,35 @@ public class AcademyPanelTest {
             click(panel,"academyRoll");
             assertTrue(button(panel,"academyNext").isEnabled());
             click(panel,"academyNext");
+            for(int i=0;i<5;i++){
+                click(panel,"academyRoll");click(panel,"academyPawn0_0");click(panel,"academyNext");
+            }
+            click(panel,"academyRoll");
+            assertFalse(button(panel,"academyPawn0_0").isEnabled());
+            assertTrue(button(panel,"academyPawn0_1").isEnabled());
+            click(panel,"academyPawn0_1");
+            click(panel,"academyNext");
             assertFalse(button(panel,"academyRoll").isEnabled());
             assertFalse(button(panel,"academyNext").isEnabled());
+        });
+    }
+
+    @Test public void twoPawnsOnSafeSquareRemainSeparatelyVisible() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            AcademyPanel panel=new AcademyPanel(()->{},()->{});
+            panel.setSize(1280,720);
+            click(panel,"startTutorial");click(panel,"academyRoll");click(panel,"academyNext");
+            for(int i=0;i<2;i++){click(panel,"academyRoll");click(panel,"academyPawn0_0");click(panel,"academyNext");}
+            for(int i=0;i<2;i++){click(panel,"academyRoll");click(panel,"academyPawn0_0");}
+            click(panel,"academyRoll");click(panel,"academyNext");
+            click(panel,"academyRoll");click(panel,"academyPawn0_0");click(panel,"academyNext");
+            click(panel,"academyRoll");click(panel,"academyPawn0_0");layout(panel);
+            Rectangle red=button(panel,"academyPawn0_0").getBounds();
+            Rectangle blue=button(panel,"academyPawn1_0").getBounds();
+            assertTrue(red.width>0 && blue.width>0);
+            assertNotEquals(red,blue);
+            assertTrue(Math.abs(red.getCenterY()-blue.getCenterY())<2);
+            assertTrue(Math.abs(red.getCenterX()-blue.getCenterX())>8);
         });
     }
 
