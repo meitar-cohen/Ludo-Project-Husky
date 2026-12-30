@@ -794,24 +794,7 @@ public class GameController {
     }
 
     private List<Point> createInnerBoardPath() {
-        List<Point> path = new ArrayList<>();
-        for (int c = 1; c <= 5; c++) path.add(getInnerBoardPoint(c, 6));
-        for (int r = 5; r >= 0; r--) path.add(getInnerBoardPoint(6, r));
-        path.add(getInnerBoardPoint(7, 0));
-        path.add(getInnerBoardPoint(8, 0));
-        for (int r = 1; r <= 5; r++) path.add(getInnerBoardPoint(8, r));
-        for (int c = 9; c <= 14; c++) path.add(getInnerBoardPoint(c, 6));
-        path.add(getInnerBoardPoint(14, 7));
-        path.add(getInnerBoardPoint(14, 8));
-        for (int c = 13; c >= 9; c--) path.add(getInnerBoardPoint(c, 8));
-        for (int r = 9; r <= 14; r++) path.add(getInnerBoardPoint(8, r));
-        path.add(getInnerBoardPoint(7, 14));
-        path.add(getInnerBoardPoint(6, 14));
-        for (int r = 13; r >= 9; r--) path.add(getInnerBoardPoint(6, r));
-        for (int c = 5; c >= 0; c--) path.add(getInnerBoardPoint(c, 8));
-        path.add(getInnerBoardPoint(0, 7));
-        path.add(getInnerBoardPoint(0, 6));
-        return path;
+        return Model.BoardGeometry.innerPath(getBoardRings());
     }
 
     public void addSpecialSquare(Point position, SquareType type, Color color, int direction) {

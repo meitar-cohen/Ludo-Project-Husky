@@ -1,0 +1,179 @@
+package View;
+
+import Model.BoardGeometry;
+import Model.TutorialSnapshot;
+import Model.TutorialSnapshot.Action;
+import Model.TutorialSnapshot.Pawn;
+import Enums.PieceState;
+
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import java.awt.*;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.List;
+import java.util.function.BiConsumer;
+
+/** Clickable tutorial board; coordinates follow the production inner route. */
+final class AcademyBoardPanel extends JPanel {
+    private final List<Point> route = BoardGeometry.innerPath(0);
+    private final JButton[][] pawns = new JButton[2][4];
+    private TutorialSnapshot state;
+    private static final Color[] COLORS = { BoardPanel.GREEN, BoardPanel.YELLOW, BoardPanel.BLUE, BoardPanel.RED };
+
+    AcademyBoardPanel(BiConsumer<Integer,Integer> onPawn) {
+        setOpaque(false);
+        setLayout(null);
+        setPreferredSize(new Dimension(510,510));
+        for (int player=0; player<2; player++) {
+            for (int slot=0; slot<4; slot++) {
+                final int p=player, s=slot;
+                JButton pawn = new PawnButton(player);
+                pawn.setName("academyPawn"+p+"_"+s);
+                pawn.getAccessibleContext().setAccessibleName((p==0?"Red":"Blue")+" pawn "+(s+1));
+                pawn.addActionListener(e -> onPawn.accept(p,s));
+                pawn.setToolTipText((p==0?"Red":"Blue")+" pawn "+(s+1));
+                pawns[player][slot]=pawn;
+                add(pawn);
+            }
+        }
+    }
+
+    void update(TutorialSnapshot snapshot) {
+        state=snapshot;
+        for (Pawn pawn:state.pawns()) {
+            JButton button=pawns[pawn.player()][pawn.slot()];
+            button.setEnabled(state.action()==Action.SELECT_PAWN && pawn.player()==0
+                    && pawn.slot()==state.eligiblePawn());
+            button.setVisible(pawn.state()!=PieceState.FINISHED);
+        }
+        revalidate();
+        doLayout();
+        repaint();
+    }
+
+    private int side() { return Math.max(1,Math.min(getWidth(),getHeight())-18); }
+    private int left() { return (getWidth()-side())/2; }
+    private int top() { return (getHeight()-side())/2; }
+    private double cell() { return side()/15.0; }
+    private static int start(int player) { return player==0?39:26; }
+
+    @Override public void doLayout() {
+        if (state==null) return;
+        double c=cell();
+        for (Pawn pawn:state.pawns()) {
+            double x, y;
+            if (pawn.state()==PieceState.CASTLE) {
+                x=(pawn.player()==0?1.8:10.8)+(pawn.slot()%2)*2.4;
+                y=10.8+(pawn.slot()/2)*2.4;
+            } else {
+                Point p=route.get(Math.floorMod(start(pawn.player())+pawn.step(),route.size()));
+                x=p.x+.5; y=p.y+.5;
+            }
+            int d=Math.max(15,(int)(c*(pawn.state()==PieceState.CASTLE?1.45:1.02)));
+            pawns[pawn.player()][pawn.slot()].setBounds(
+                    (int)(left()+x*c-d/2.0),(int)(top()+y*c-d/2.0),d,d);
+        }
+    }
+
+    @Override protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        Graphics2D g=(Graphics2D)graphics.create();
+        GameScreen.quality(g);
+        g.translate(left(),top());
+        g.scale(cell(),cell());
+        g.setColor(new Color(9,26,58,220));
+        g.fill(new RoundRectangle2D.Double(-.23,-.23,15.46,15.46,.65,.65));
+        g.setColor(new Color(218,235,249));
+        g.fill(new RoundRectangle2D.Double(0,0,15,15,.35,.35));
+        int[] xs={0,9,9,0}, ys={0,0,9,9};
+        for(int k=0;k<4;k++) {
+            Color base=COLORS[k];
+            if(k<2) base=blend(base,new Color(94,111,137),.62);
+            g.setPaint(new GradientPaint(xs[k],ys[k],blend(base,Color.WHITE,.42),
+                    xs[k]+6,ys[k]+6,base.darker()));
+            g.fill(new RoundRectangle2D.Double(xs[k]+.1,ys[k]+.1,5.8,5.8,.7,.7));
+            g.setColor(new Color(235,245,255,190));
+            g.fill(new RoundRectangle2D.Double(xs[k]+.7,ys[k]+.7,4.6,4.6,.8,.8));
+            for(int j=0;j<4;j++) {
+                g.setColor(blend(base,Color.WHITE,.72));
+                g.fill(new Ellipse2D.Double(xs[k]+1.15+(j%2)*2.4,ys[k]+1.15+(j/2)*2.4,1.3,1.3));
+            }
+        }
+        for(Point p:route) tile(g,p.x,p.y,new Color(237,246,253));
+        for(int i=1;i<=5;i++) {
+            tile(g,i,7,blend(COLORS[0],Color.WHITE,.38));
+            tile(g,7,i,blend(COLORS[1],Color.WHITE,.38));
+            tile(g,14-i,7,blend(COLORS[2],Color.WHITE,.38));
+            tile(g,7,14-i,blend(COLORS[3],Color.WHITE,.38));
+        }
+        for(int k=0;k<4;k++) {
+            Point p=route.get(k*13);
+            tile(g,p.x,p.y,COLORS[k]);
+            Point arrow=route.get((k*13+50)%52);
+            tile(g,arrow.x,arrow.y,blend(COLORS[k],Color.WHITE,.65));
+            symbol(g,arrow,k==0?"→":k==1?"↓":k==2?"←":"↑",COLORS[k]);
+            symbol(g,p,"#",Color.WHITE);
+        }
+        g.setColor(new Color(28,53,88));
+        g.fill(new RoundRectangle2D.Double(6.05,6.05,2.9,2.9,.55,.55));
+        g.setColor(new Color(236,247,255));
+        g.setFont(new Font("Segoe UI",Font.BOLD,1).deriveFont(.49f));
+        g.drawString("GOAL",6.8f,7.67f);
+        if(state!=null && state.action()==Action.SELECT_PAWN) {
+            Pawn pawn=state.pawns().get(state.eligiblePawn());
+            if(pawn.state()==PieceState.CASTLE) glowTile(g,route.get(39));
+            else for(int i=1;i<=state.stepDie();i++)
+                glowTile(g,route.get(Math.floorMod(39+pawn.step()+i,52)));
+        }
+        g.dispose();
+    }
+
+    private static void glowTile(Graphics2D g,Point p) {
+        g.setColor(new Color(255,209,92,160));
+        g.fill(new RoundRectangle2D.Double(p.x+.06,p.y+.06,.88,.88,.18,.18));
+        g.setColor(new Color(255,236,147));
+        g.setStroke(new BasicStroke(.085f));
+        g.draw(new RoundRectangle2D.Double(p.x+.06,p.y+.06,.88,.88,.18,.18));
+    }
+    private static void tile(Graphics2D g,int x,int y,Color color) {
+        g.setColor(color);g.fillRect(x,y,1,1);
+        g.setColor(new Color(104,132,160,130));g.setStroke(new BasicStroke(.025f));
+        g.drawRect(x,y,1,1);
+    }
+    private static void symbol(Graphics2D g,Point p,String value,Color ink) {
+        g.setColor(ink);g.setFont(new Font("Segoe UI",Font.BOLD,1).deriveFont(.65f));
+        g.drawString(value,p.x+.21f,p.y+.74f);
+    }
+    private static Color blend(Color a,Color b,double amount) {
+        return new Color((int)(a.getRed()*(1-amount)+b.getRed()*amount),
+                (int)(a.getGreen()*(1-amount)+b.getGreen()*amount),
+                (int)(a.getBlue()*(1-amount)+b.getBlue()*amount));
+    }
+
+    private static final class PawnButton extends JButton {
+        private final Color paint;
+        PawnButton(int player) {
+            paint=player==0?BoardPanel.RED:BoardPanel.BLUE;
+            setOpaque(false);setContentAreaFilled(false);setBorderPainted(false);
+            setFocusPainted(false);setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g=(Graphics2D)graphics.create();
+            GameScreen.quality(g);
+            double d=Math.min(getWidth(),getHeight());
+            g.scale(d/100,d/100);
+            if(isEnabled()) {
+                g.setColor(new Color(255,209,82,120));g.fillOval(1,1,98,98);
+                g.setColor(new Color(255,240,165));g.setStroke(new BasicStroke(4));g.drawOval(4,4,92,92);
+            }
+            g.setColor(new Color(0,12,32,90));g.fillOval(14,57,74,32);
+            Color base=isEnabled()?paint:blend(paint,new Color(88,109,132),.25);
+            g.setPaint(new GradientPaint(18,15,blend(base,Color.WHITE,.7),85,80,base.darker()));
+            g.fillOval(13,48,74,34);g.fillOval(27,13,46,48);
+            g.setColor(new Color(255,255,255,150));g.fillOval(37,22,17,12);
+            if(isFocusOwner()){g.setColor(Color.WHITE);g.setStroke(new BasicStroke(3));g.drawOval(7,7,86,86);}
+            g.dispose();
+        }
+    }
+}

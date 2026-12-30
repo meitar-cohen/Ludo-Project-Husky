@@ -36,6 +36,10 @@ public class QuickRulesDialog extends JDialog {
         this(home, "", true);
     }
 
+    static QuickRulesDialog forRulebook(Window owner) {
+        return new QuickRulesDialog(owner, "", true);
+    }
+
     private QuickRulesDialog(Window owner, String difficulty, boolean onTv) {
         super(owner, "Ludo - Quick Rules", ModalityType.APPLICATION_MODAL);
         this.onTv = onTv;
@@ -54,7 +58,7 @@ public class QuickRulesDialog extends JDialog {
         root.add(buildHeader(), BorderLayout.NORTH);
         root.add(buildBody(), BorderLayout.CENTER);
         root.add(buildFooter(), BorderLayout.SOUTH);
-        TvFramePanel tv = onTv ? new TvFramePanel(root) : null;
+        TvFramePanel tv = onTv && owner instanceof MainMenuScreen ? new TvFramePanel(root) : null;
         if (tv != null && tv.hasPicture()) {
             setContentPane(tv);
             RoomMoviePanel.cover(this, ((MainMenuScreen) owner).getContentPane());
