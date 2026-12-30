@@ -53,6 +53,7 @@ public final class HomeScreenCheck {
             onScreen(() -> new MainMenuScreen().setVisible(true));
             if (part.equals("academy")) {
                 checkAcademyCloseButtons();
+                checkAcademyRulebook();
                 System.out.println("All academy window checks passed.");
                 return;
             } else if (simple) {
@@ -112,6 +113,44 @@ public final class HomeScreenCheck {
             onScreen(() -> check(open(MainMenuScreen.class).isEnabled(),
                     "closing the academy returns control to the main menu"));
         }
+    }
+
+    /** Open and close the full illustrated rulebook without leaving the Academy. */
+    private static void checkAcademyRulebook() throws Exception {
+        press("Game Rules");
+        await(() -> open(AcademyDialog.class)!=null,"academy does not open");
+        for(int scenario=0;scenario<3;scenario++){
+            press("Read Rules");
+            await(() -> open(QuickRulesDialog.class)!=null,"rulebook does not open");
+            onScreen(() -> {
+                QuickRulesDialog rulebook=(QuickRulesDialog)open(QuickRulesDialog.class);
+                check("Ludo - Game Rulebook".equals(rulebook.getTitle()),"illustrated rulebook opens");
+                JButton chapter=visibleNamedButton(content(rulebook),"rulebookChapter5");
+                check(chapter!=null && chapter.isEnabled(),"all rulebook chapters are accessible");
+                chapter.doClick(0);
+                check(chapter.isSelected(),"surprise chapter opens directly");
+            });
+            if(scenario==0){
+                onScreen(() -> {
+                    JButton close=visibleNamedButton(content(open(QuickRulesDialog.class)),"rulebookClose");
+                    check(close!=null && close.getIcon()!=null && close.isEnabled(),"rulebook has a visible close icon");
+                    close.doClick(0);
+                });
+            }else if(scenario==1){
+                press("Got it");
+            }else{
+                onScreen(() -> {
+                    Window rulebook=open(QuickRulesDialog.class);
+                    rulebook.dispatchEvent(new WindowEvent(rulebook,WindowEvent.WINDOW_CLOSING));
+                });
+            }
+            await(() -> open(QuickRulesDialog.class)==null && open(AcademyDialog.class)!=null,
+                    "closing rulebook did not return to the academy");
+            onScreen(() -> check(open(AcademyDialog.class).isEnabled(),"rulebook returns control to the academy"));
+        }
+        press("Back to Main Menu");
+        await(() -> open(AcademyDialog.class)==null && open(MainMenuScreen.class)!=null && !isPlaying(),
+                "academy does not return to the main menu");
     }
 
     private static JButton visibleNamedButton(Container parent,String name) {

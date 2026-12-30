@@ -13,7 +13,8 @@ import org.junit.runners.Suite;
     MovementControllerTest.class,
     QuestionFileCreationTest.class,
     TutorialControllerTest.class,
-    AcademyPanelTest.class
+    AcademyPanelTest.class,
+    AcademyRulebookTest.class
 })
 public class AllJUnitTests {
 }

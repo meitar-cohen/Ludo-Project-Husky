@@ -37,11 +37,15 @@ public class QuickRulesDialog extends JDialog {
     }
 
     static QuickRulesDialog forRulebook(Window owner) {
-        return new QuickRulesDialog(owner, "", true);
+        return new QuickRulesDialog(owner, "", true, true);
     }
 
     private QuickRulesDialog(Window owner, String difficulty, boolean onTv) {
-        super(owner, "Ludo - Quick Rules", ModalityType.APPLICATION_MODAL);
+        this(owner,difficulty,onTv,false);
+    }
+
+    private QuickRulesDialog(Window owner, String difficulty, boolean onTv, boolean fullRulebook) {
+        super(owner, fullRulebook?"Ludo - Game Rulebook":"Ludo - Quick Rules", ModalityType.APPLICATION_MODAL);
         this.onTv = onTv;
         this.difficulty = onTv ? "" : difficulty == null || difficulty.isBlank() ? "Easy" : difficulty;
         setName("quickRulesDialog");
@@ -52,6 +56,16 @@ public class QuickRulesDialog extends JDialog {
         setResizable(true);
         getRootPane().registerKeyboardAction(
                 e -> dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+        if(fullRulebook) {
+            AcademyRulebookPanel rulebook=new AcademyRulebookPanel(this::dispose);
+            setContentPane(rulebook);
+            getRootPane().setDefaultButton(rulebook.doneButton());
+            setSize(Math.min(1320,Math.max(720,owner==null?1120:owner.getWidth()-48)),
+                    Math.min(820,Math.max(540,owner==null?720:owner.getHeight()-48)));
+            setLocationRelativeTo(owner);
+            return;
+        }
 
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(CANVAS);
