@@ -146,12 +146,4 @@ final class SurpriseSceneArt {
             line(g,0,y,W,y,new Color(139,166,221,19),1);
         }
     }
-    static void placeholder(Graphics2D g,SurpriseVisual visual,double t){
-        Color c=visual.accent();double grow=ease(t);
-        glow(g,380,140,120,c,130);
-        ring(g,380,139,68+grow*12,68+grow*12,alpha(c,145),2.5f);
-        platform(g,380,248,190,52,c,true);
-        round(g,327,77,106,106,24,new GradientPaint(327,77,mix(c,Color.WHITE,.5),433,183,c.darker()));
-        text(g,"!",380,153,70,new Color(25,28,65),true);
-    }
 }

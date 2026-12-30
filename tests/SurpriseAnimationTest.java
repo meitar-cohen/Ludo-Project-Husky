@@ -107,4 +107,39 @@ public class SurpriseAnimationTest {
         assertEquals("EXTRA ROLL",visual(SurpriseEventType.EXTRA_ULTRABOOST_TURN,-1,-1,0).resultLabel());
     }
 
+    @Test public void everySetbackSceneIsAnimatedAndDistinct() {
+        SurpriseVisual[] scenes={
+                visual(SurpriseEventType.BACK_TO_CASTLE,-1,-1,0),
+                visual(SurpriseEventType.BACK_3_SQUARES,5,2,0),
+                visual(SurpriseEventType.MOVE_OPPONENT_BACK,8,6,5),
+                visual(SurpriseEventType.LOSE_NEXT_TURN,-1,-1,0)};
+        for(int i=0;i<scenes.length;i++){
+            BufferedImage finalFrame=paint(scenes[i],1,380,150);
+            assertTrue(differentPixels(paint(scenes[i],0,380,150),finalFrame)>800);
+            for(int j=0;j<i;j++)assertTrue(differentPixels(finalFrame,paint(scenes[j],1,380,150))>10000);
+        }
+    }
+
+    @Test public void blockedMoveAndNoOpponentHaveTheirOwnFrames() {
+        SurpriseVisual blocked=visual(SurpriseEventType.BACK_3_SQUARES,3,3,0);
+        SurpriseVisual regular=visual(SurpriseEventType.BACK_3_SQUARES,3,0,0);
+        assertTrue(differentPixels(paint(blocked,1,380,150),paint(regular,1,380,150))>1000);
+        SurpriseVisual none=visual(SurpriseEventType.MOVE_OPPONENT_BACK,-1,-1,0);
+        SurpriseVisual target=visual(SurpriseEventType.MOVE_OPPONENT_BACK,6,3,5);
+        assertTrue(differentPixels(paint(none,.8,380,150),paint(target,.8,380,150))>1500);
+    }
+
+    @Test public void allSixScenesPaintAtSmallAndDesktopSizes() {
+        for(SurpriseEventType type:SurpriseEventType.values()){
+            SurpriseVisual v=visual(type,type==SurpriseEventType.MOVE_OPPONENT_BACK?5:-1,
+                    type==SurpriseEventType.MOVE_OPPONENT_BACK?3:-1, type==SurpriseEventType.MOVE_OPPONENT_BACK?4:0);
+            for(double progress:new double[]{0,.4,1}){
+                for(int[] size:new int[][]{{760,300},{320,135}}){
+                    BufferedImage image=paint(v,progress,size[0],size[1]);
+                    assertTrue((image.getRGB(size[0]/2,size[1]/2)>>>24)>0);
+                }
+            }
+        }
+    }
+
 }

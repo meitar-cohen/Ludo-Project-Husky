@@ -66,7 +66,10 @@ public final class SurpriseAnimationPanel extends JPanel {
         switch(visual.type()){
             case GO_TO_FINISH -> SurpriseRewardScenes.finish(g,visual,t);
             case EXTRA_ULTRABOOST_TURN -> SurpriseRewardScenes.ultraBoost(g,visual,t);
-            default -> SurpriseSceneArt.placeholder(g,visual,t);
+            case BACK_TO_CASTLE -> SurprisePenaltyScenes.castle(g,visual,t);
+            case BACK_3_SQUARES -> SurprisePenaltyScenes.backThree(g,visual,t);
+            case MOVE_OPPONENT_BACK -> SurprisePenaltyScenes.opponent(g,visual,t);
+            case LOSE_NEXT_TURN -> SurprisePenaltyScenes.skip(g,visual,t);
         }
         g.dispose();
     }
