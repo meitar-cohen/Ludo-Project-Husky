@@ -479,12 +479,105 @@ public class TutorialControllerTest {
     }
 
     @Test public void completedLastLessonCannotAdvanceTwice() {
-        TutorialController tutorial=advanced(TutorialLesson.SURPRISE_ULTRABOOST);
+        TutorialController tutorial=advanced(TutorialLesson.HOME_EXACT_FINISH);
         completeExercise(tutorial);
         assertTrue(tutorial.next());
         assertEquals(Action.FINISHED,tutorial.snapshot().action());
         assertFalse(tutorial.next());
         assertFalse(tutorial.roll());
+    }
+
+    private TutorialSnapshot.Cell cell(java.awt.Point point){
+        return new TutorialSnapshot.Cell(point.x,point.y);
+    }
+
+    @Test public void mediumArrowUsesRemainingStepsOnInnerRoute(){
+        TutorialController tutorial=advanced(TutorialLesson.MEDIUM_ARROW);
+        assertTrue(tutorial.roll());
+        var s=tutorial.snapshot();
+        assertEquals(4,s.rolledSteps());
+        assertEquals(2,s.destinationStep());
+        assertEquals(5,s.movePreview().size());
+        assertEquals(cell(Model.BoardGeometry.innerPath(1).get(40)),s.movePreview().get(4));
+        assertTrue(tutorial.selectPawn(0,0));
+        assertEquals(Outcome.ARROW_CROSSED,tutorial.snapshot().outcome());
+        assertEquals(2,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(cell(Model.BoardGeometry.innerPath(1).get(40)),tutorial.snapshot().pawns().get(0).cell());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+    }
+
+    @Test public void hardOuterArrowEntersMiddleRoute(){
+        TutorialController tutorial=advanced(TutorialLesson.HARD_OUTER_ARROW);
+        assertTrue(tutorial.roll());
+        assertTrue(tutorial.selectPawn(0,0));
+        var s=tutorial.snapshot();
+        assertEquals(Outcome.ARROW_CROSSED,s.outcome());
+        assertEquals(2,s.pawns().get(0).step());
+        assertEquals(cell(Model.BoardGeometry.ringPath(19,1).get(44)),s.pawns().get(0).cell());
+    }
+
+    @Test public void hardMiddleArrowEntersInnerRoute(){
+        TutorialController tutorial=advanced(TutorialLesson.HARD_MIDDLE_ARROW);
+        assertEquals(61,tutorial.snapshot().pawns().get(0).step());
+        assertTrue(tutorial.roll());
+        assertTrue(tutorial.selectPawn(0,0));
+        var s=tutorial.snapshot();
+        assertEquals(Outcome.ARROW_CROSSED,s.outcome());
+        assertEquals(2,s.pawns().get(0).step());
+        assertEquals(cell(Model.BoardGeometry.innerPath(2).get(40)),s.pawns().get(0).cell());
+    }
+
+    @Test public void innerRouteEntersPrivateHomePath(){
+        TutorialController tutorial=advanced(TutorialLesson.ENTER_HOME);
+        assertTrue(tutorial.roll());
+        assertEquals(new TutorialSnapshot.Cell(8,13),tutorial.snapshot().movePreview().get(2));
+        assertTrue(tutorial.selectPawn(0,0));
+        TutorialSnapshot s=tutorial.snapshot();
+        assertEquals(Outcome.HOME_ENTERED,s.outcome());
+        assertEquals(PieceState.HOME_PATH,s.pawns().get(0).state());
+        assertEquals(1,s.pawns().get(0).step());
+        assertEquals(new TutorialSnapshot.Cell(8,13),s.pawns().get(0).cell());
+    }
+
+    @Test public void excessiveHomeRollLeavesPawnUnchanged(){
+        TutorialController tutorial=advanced(TutorialLesson.HOME_OVERSHOOT);
+        var pawn=tutorial.snapshot().pawns().get(0);
+        assertTrue(tutorial.roll());
+        assertEquals(Outcome.HOME_TOO_FAR,tutorial.snapshot().outcome());
+        assertEquals(pawn,tutorial.snapshot().pawns().get(0));
+        assertEquals(Action.CONTINUE,tutorial.snapshot().action());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        assertFalse(tutorial.selectPawn(0,0));
+    }
+
+    @Test public void exactHomeRollIgnoresBoostAndCompletesGame(){
+        TutorialController tutorial=advanced(TutorialLesson.HOME_EXACT_FINISH);
+        assertEquals(3,tutorial.snapshot().pawns().stream().filter(p->p.player()==0 && p.state()==PieceState.FINISHED).count());
+        assertTrue(tutorial.roll());
+        assertEquals(2,tutorial.snapshot().stepDie());
+        assertEquals(1,tutorial.snapshot().boostDie());
+        assertEquals(0,tutorial.snapshot().rolledSteps());
+        assertEquals(Action.SELECT_PAWN,tutorial.snapshot().action());
+        assertEquals(new TutorialSnapshot.Cell(8,8),tutorial.snapshot().movePreview().get(1));
+        assertTrue(tutorial.selectPawn(0,0));
+        var s=tutorial.snapshot();
+        assertEquals(Outcome.GOAL_REACHED,s.outcome());
+        assertEquals(PieceState.FINISHED,s.pawns().get(0).state());
+        assertEquals(4,s.pawns().stream().filter(p->p.player()==0 && p.state()==PieceState.FINISHED).count());
+        assertTrue(s.gameComplete());
+    }
+
+    @Test public void retryRestoresRingAndHomeScenarioWithoutPreview(){
+        for(TutorialLesson lesson:new TutorialLesson[]{TutorialLesson.HARD_MIDDLE_ARROW,TutorialLesson.HOME_EXACT_FINISH}){
+            TutorialController tutorial=advanced(lesson);
+            var original=tutorial.snapshot();
+            assertTrue(tutorial.roll());
+            assertFalse(tutorial.snapshot().movePreview().isEmpty());
+            assertThrows(UnsupportedOperationException.class,()->tutorial.snapshot().movePreview().clear());
+            assertTrue(tutorial.selectPawn(0,0));
+            tutorial.retry();
+            assertEquals(original,tutorial.snapshot());
+        }
     }
 
     @Test

@@ -19,6 +19,9 @@ public final class AcademyPanel extends JPanel {
     private final JPanel pages=new JPanel(cards);
     private TutorialController tutorial;
     private final AcademyBoardPanel board=new AcademyBoardPanel(this::selectPawn);
+    private final JProgressBar progressBar=new JProgressBar();
+    private final JLabel module=label("",14,true,ICE);
+    private final JLabel completionCount=label("",20,true,ICE);
     private final JLabel progress=label("",14,true,ICE), title=label("",26,true,WHITE);
     private final JLabel instruction=label("",17,false,WHITE), outcome=label("",15,true,new Color(255,215,118));
     private final JLabel turn=label("",13,true,ICE);
@@ -42,6 +45,7 @@ public final class AcademyPanel extends JPanel {
         pages.setOpaque(false);
         pages.add(menu(showRules,close),"menu");
         pages.add(practice(close),"practice");
+        pages.add(completion(close),"complete");
         add(pages,BorderLayout.CENTER);
         cards.show(pages,"menu");
     }
@@ -96,6 +100,14 @@ public final class AcademyPanel extends JPanel {
         root.setBorder(new EmptyBorder(14,22,14,22));
         JPanel header=new JPanel(new BorderLayout());header.setOpaque(false);
         header.add(label("HUSKY ACADEMY",24,true,WHITE),BorderLayout.WEST);
+        module.setHorizontalAlignment(SwingConstants.CENTER);
+        module.setName("academyModule");
+        JPanel lessonHeader=new JPanel(new BorderLayout(0,3));
+        lessonHeader.setOpaque(false);
+        lessonHeader.setBorder(new EmptyBorder(3,22,6,22));
+        lessonHeader.add(module,BorderLayout.CENTER);
+        lessonHeader.add(progressBar,BorderLayout.SOUTH);
+        header.add(lessonHeader,BorderLayout.CENTER);
         JButton menu=button("Academy Menu",false);menu.addActionListener(e->cards.show(pages,"menu"));
         JPanel navigation=new JPanel();navigation.setOpaque(false);
         navigation.setLayout(new BoxLayout(navigation,BoxLayout.X_AXIS));
@@ -109,6 +121,11 @@ public final class AcademyPanel extends JPanel {
         GridBagConstraints line=new GridBagConstraints();
         line.gridx=0;line.weightx=1;line.fill=GridBagConstraints.HORIZONTAL;
         line.anchor=GridBagConstraints.NORTHWEST;
+        progressBar.setName("academyProgressBar");
+        progressBar.setForeground(new Color(92,173,255));
+        progressBar.setBackground(new Color(39,63,95));
+        progressBar.setBorderPainted(false);
+        progressBar.setPreferredSize(new Dimension(260,7));
         JLabel[] lines={progress,title,instruction,turn,outcome};
         for(int i=0;i<lines.length;i++){
             line.gridy=i;line.insets=new Insets(0,0,i==lines.length-1?0:8,0);
@@ -167,6 +184,61 @@ public final class AcademyPanel extends JPanel {
         return root;
     }
 
+    /** Separate celebration page, reached only after the final required action. */
+    private JPanel completion(Runnable close){
+        JPanel root=new JPanel(new GridBagLayout());
+        root.setOpaque(false);
+        JPanel card=glass();card.setPreferredSize(new Dimension(490,480));
+        card.setLayout(new BoxLayout(card,BoxLayout.Y_AXIS));
+        JPanel seal=new JPanel(){
+            @Override protected void paintComponent(Graphics graphics){
+                Graphics2D g=(Graphics2D)graphics.create();GameScreen.quality(g);
+                int size=Math.min(getWidth(),getHeight())-10;
+                int x=(getWidth()-size)/2,y=(getHeight()-size)/2;
+                g.setColor(new Color(250,214,118,55));g.fillOval(x-5,y-5,size+10,size+10);
+                g.setPaint(new GradientPaint(x,y,new Color(255,237,159),x+size,y+size,new Color(222,160,50)));
+                g.fillOval(x,y,size,size);
+                g.setStroke(new BasicStroke(3));g.setColor(new Color(255,249,214));
+                g.drawOval(x+5,y+5,size-10,size-10);
+                g.setColor(new Color(96,59,17));
+                g.setStroke(new BasicStroke(8,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                g.drawLine(x+size*27/100,y+size*51/100,x+size*44/100,y+size*68/100);
+                g.drawLine(x+size*44/100,y+size*68/100,x+size*73/100,y+size*34/100);
+                g.dispose();
+            }
+        };
+        seal.setOpaque(false);seal.setPreferredSize(new Dimension(120,120));
+        seal.setMaximumSize(new Dimension(120,120));seal.setAlignmentX(Component.CENTER_ALIGNMENT);
+        card.add(seal);card.add(Box.createVerticalStrut(13));
+        JLabel heading=label("Training complete!",32,true,WHITE);
+        heading.setAlignmentX(Component.CENTER_ALIGNMENT);heading.setName("academyCompletionTitle");
+        card.add(heading);card.add(Box.createVerticalStrut(8));
+        completionCount.setName("academyCompletionCount");
+        completionCount.setHorizontalAlignment(SwingConstants.CENTER);
+        completionCount.setPreferredSize(new Dimension(330,30));
+        completionCount.setMinimumSize(new Dimension(330,30));
+        completionCount.setMaximumSize(new Dimension(330,30));
+        completionCount.setAlignmentX(Component.CENTER_ALIGNMENT);card.add(completionCount);
+        card.add(Box.createVerticalStrut(14));
+        JLabel detail=label("<html><div style='text-align:center;width:330px'>You practised dice, movement, protection, questions, surprises and reaching the goal.</div></html>",16,false,WHITE);
+        detail.setAlignmentX(Component.CENTER_ALIGNMENT);card.add(detail);
+        card.add(Box.createVerticalGlue());
+        JButton home=button("Back to Main Menu",true);
+        home.setName("academyCompletionHome");home.addActionListener(e->close.run());
+        JButton again=button("Practice again",false);
+        again.setName("academyCompletionRestart");again.addActionListener(e->startTutorial());
+        JButton menu=button("Academy Menu",false);
+        menu.setName("academyCompletionMenu");menu.addActionListener(e->cards.show(pages,"menu"));
+        for(JButton b:new JButton[]{home,again,menu}){
+            b.setAlignmentX(Component.CENTER_ALIGNMENT);
+            b.setMaximumSize(new Dimension(330,42));
+            card.add(b);card.add(Box.createVerticalStrut(6));
+        }
+        GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;
+        c.insets=new Insets(15,15,15,15);root.add(card,c);
+        return root;
+    }
+
     private void startTutorial() {
         tutorial=new TutorialController();
         cards.show(pages,"practice");refresh();
@@ -180,6 +252,11 @@ public final class AcademyPanel extends JPanel {
     private void refresh() {
         TutorialSnapshot s=tutorial.snapshot();
         board.update(s);
+        progressBar.setMaximum(s.lessonCount());
+        progressBar.setValue(s.action()==Action.FINISHED?s.lessonCount():
+                s.lessonIndex()+(s.action()==Action.CONTINUE?1:0));
+        progressBar.getAccessibleContext().setAccessibleName(progressBar.getValue()+" of "+s.lessonCount()+" exercises completed");
+        module.setText(s.lesson().module());
         boolean opponentRoll=s.action()==Action.ROLL_OPPONENT_DIE || s.opponentDie()>0;
         boolean ultra=s.ultraBoostPending() || s.ultraBoostUsed();
         die.value=opponentRoll?s.opponentDie():s.stepDie();die.repaint();
@@ -192,6 +269,8 @@ public final class AcademyPanel extends JPanel {
         } else dicePair.remove(boostArea);
         equation.setText(opponentRoll?(s.opponentDie()>0?"Round up ("+s.opponentDie()+" / 2) = "+((s.opponentDie()+1)/2):"")
                 :s.boostDie()>0?s.stepDie()+" × ("+s.boostDie()+" − 1) = "+s.rolledSteps():"");
+        if(s.lesson()==Enums.TutorialLesson.HOME_OVERSHOOT || s.lesson()==Enums.TutorialLesson.HOME_EXACT_FINISH)
+            equation.setText(s.stepDie()>0?"Home path: step die = "+s.stepDie():"Only the step die counts here");
         if(s.question()!=null) {
             questionText.setText(wrapped(s.question().text()));
             for(int i=0;i<4;i++) {
@@ -224,6 +303,12 @@ public final class AcademyPanel extends JPanel {
             case QUESTION_EASY -> "Easy question";
             case QUESTION_MEDIUM -> "Medium question";
             case QUESTION_HARD -> "Hard question";
+            case MEDIUM_ARROW -> "Medium: enter inner route";
+            case HARD_OUTER_ARROW -> "Hard: enter middle route";
+            case HARD_MIDDLE_ARROW -> "Hard: enter inner route";
+            case ENTER_HOME -> "Enter your home path";
+            case HOME_OVERSHOOT -> "Too many steps";
+            case HOME_EXACT_FINISH -> "Reach the goal";
             case SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP,SURPRISE_ULTRABOOST ->
                 s.revealedSurprise()==null?"Discover a surprise":switch(s.revealedSurprise()) {
                     case GO_TO_FINISH -> "Instant finish";
@@ -251,6 +336,11 @@ public final class AcademyPanel extends JPanel {
                         case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD -> "Land on the coloured question square. Answer to move forward or backward.";
                         case SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP,SURPRISE_ULTRABOOST ->
                             "Roll and land on the purple (!) square to discover an effect.";
+                        case MEDIUM_ARROW,HARD_OUTER_ARROW,HARD_MIDDLE_ARROW ->
+                            "Red is two steps before its matching arrow. Roll both dice and follow the highlighted route inward.";
+                        case ENTER_HOME -> "Red is near the end of the inner route. Roll both dice to enter the private red path.";
+                        case HOME_OVERSHOOT -> "Only two steps remain. Roll the dice and see why a roll of 4 cannot finish the pawn.";
+                        case HOME_EXACT_FINISH -> "Three red pawns have finished. The last needs exactly two steps. Roll the dice.";
                         default -> "Press Roll Dice to see what happens in this exercise.";
                     };
             case SELECT_PAWN -> s.outcome()==TutorialSnapshot.Outcome.SELECT_CASTLE_PAWN
@@ -269,7 +359,7 @@ public final class AcademyPanel extends JPanel {
             case FINISHED -> "You completed the available practice exercises. Return to Academy Menu or practise again.";
         };
         instruction.setText(wrapped(prompt));
-        turn.setText((s.currentPlayer()==0?"Current player: Red (you)":"Current player: Blue")
+        turn.setText(s.gameComplete()?"Practice game complete":(s.currentPlayer()==0?"Current player: Red (you)":"Current player: Blue")
                 +(s.skipPending()?" • Red skips next":""));
         outcome.setText(wrapped(switch(s.outcome()) {
             case NEED_SIX -> "No pawn is on the board. You need a 6 to leave the castle; the turn passes.";
@@ -286,7 +376,8 @@ public final class AcademyPanel extends JPanel {
                     :"The star protects both pawns. No capture occurs.";
             case BLOCK_STOP -> "A Double Block cannot be crossed or landed on. With no other move available, Red stops one square before it.";
             case ZERO_BOOST -> "Boost 1 gives zero movement. No six was rolled, so the turn passes.";
-            case QUESTION_CORRECT,QUESTION_WRONG,ULTRABOOST_COMPLETE,ULTRABOOST_READY,SURPRISE_RESULT -> s.eventFeedback();
+            case QUESTION_CORRECT,QUESTION_WRONG,ULTRABOOST_COMPLETE,ULTRABOOST_READY,SURPRISE_RESULT,
+                ARROW_CROSSED,HOME_ENTERED,HOME_TOO_FAR,GOAL_REACHED -> s.eventFeedback();
             default -> s.eventFeedback();
         }));
         roll.setText(switch(s.action()){
@@ -301,7 +392,11 @@ public final class AcademyPanel extends JPanel {
         next.setEnabled(s.action()==Action.CONTINUE);
         next.setText(s.lessonIndex()+1==s.lessonCount()?"Finish":"Next");
         previous.setEnabled(s.lessonIndex()>0);
-        retry.setEnabled(true);
+        retry.setEnabled(s.action()!=Action.FINISHED);
+        if(s.action()==Action.FINISHED){
+            completionCount.setText(s.lessonCount()+" / "+s.lessonCount()+" exercises completed");
+            cards.show(pages,"complete");
+        }
         revalidate();repaint();
     }
 

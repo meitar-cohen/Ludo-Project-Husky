@@ -23,7 +23,13 @@ public enum TutorialLesson {
     SURPRISE_CASTLE(SurpriseEventType.BACK_TO_CASTLE),
     SURPRISE_BACK_THREE(SurpriseEventType.BACK_3_SQUARES),
     SURPRISE_SKIP(SurpriseEventType.LOSE_NEXT_TURN),
-    SURPRISE_ULTRABOOST(SurpriseEventType.EXTRA_ULTRABOOST_TURN);
+    SURPRISE_ULTRABOOST(SurpriseEventType.EXTRA_ULTRABOOST_TURN),
+    MEDIUM_ARROW(1),
+    HARD_OUTER_ARROW(2),
+    HARD_MIDDLE_ARROW(2),
+    ENTER_HOME(1),
+    HOME_OVERSHOOT(1),
+    HOME_EXACT_FINISH(1);
 
     private final int rings;
     private final String questionDifficulty;
@@ -44,4 +50,19 @@ public enum TutorialLesson {
     public int rings(){return rings;}
     public String questionDifficulty(){return questionDifficulty;}
     public boolean hasQuestion(){return !questionDifficulty.isEmpty();}
+    public boolean isArrowExercise(){
+        return this==MEDIUM_ARROW || this==HARD_OUTER_ARROW || this==HARD_MIDDLE_ARROW;
+    }
+    public boolean isHomeExercise(){
+        return this==ENTER_HOME || this==HOME_OVERSHOOT || this==HOME_EXACT_FINISH;
+    }
+    public boolean isRouteExercise(){return isArrowExercise() || isHomeExercise();}
+    public String module(){
+        if(isRouteExercise())return "ROUTES & GOAL";
+        if(hasSurprise())return "SURPRISES";
+        if(hasQuestion())return "QUESTION SQUARES";
+        if(this==MEDIUM_BOOST || this==HARD_BOOST || this==ZERO_BOOST)return "BOOST DICE";
+        if(ordinal()>=CAPTURE.ordinal())return "CAPTURE & PROTECTION";
+        return "GETTING STARTED";
+    }
 }

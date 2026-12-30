@@ -22,6 +22,17 @@ public class AcademyPanelTest {
         }
         return null;
     }
+    private JLabel findLabel(Container parent,String name){
+        for(Component child:parent.getComponents()){
+            if(child instanceof JLabel label && name.equals(label.getName()))return label;
+            if(child instanceof Container nested){
+                JLabel found=findLabel(nested,name);
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+
     private JButton button(Container parent,String name) {
         JButton found=find(parent,name);
         assertNotNull(name,found);return found;
@@ -184,7 +195,37 @@ public class AcademyPanelTest {
                 assertTrue(button(panel,"academyNext").isEnabled());
                 click(panel,"academyNext");
             }
+            // Three ring transitions and entry to the private home path.
+            for(int i=0;i<4;i++){
+                click(panel,"academyRoll");
+                assertTrue(button(panel,"academyPawn0_0").isEnabled());
+                click(panel,"academyPawn0_0");
+                click(panel,"academyNext");
+            }
+            // Overshooting cannot move any pawn.
+            click(panel,"academyRoll");
+            assertFalse(button(panel,"academyPawn0_0").isEnabled());
+            click(panel,"academyNext");
+            // Exact step die can finish even if Boost is 1.
+            click(panel,"academyRoll");
+            assertTrue(button(panel,"academyPawn0_0").isEnabled());
+            click(panel,"academyPawn0_0");
+            assertEquals("Finish",button(panel,"academyNext").getText());
+            click(panel,"academyNext");
             assertFalse(button(panel,"academyRoll").isEnabled());
+            assertFalse(button(panel,"academyNext").isEnabled());
+            assertTrue(button(panel,"academyCompletionRestart").getParent().getParent().isVisible());
+            layout(panel);
+            JLabel count=findLabel(panel,"academyCompletionCount");
+            assertNotNull(count);
+            int total=Enums.TutorialLesson.values().length;
+            assertEquals(total+" / "+total+" exercises completed",count.getText());
+            assertTrue(count.getHeight()>=count.getPreferredSize().height);
+            assertTrue(count.getWidth()>=count.getFontMetrics(count.getFont()).stringWidth(count.getText()));
+            BufferedImage image=new BufferedImage(panel.getWidth(),panel.getHeight(),BufferedImage.TYPE_INT_RGB);
+            Graphics2D g=image.createGraphics();panel.printAll(g);g.dispose();
+            click(panel,"academyCompletionRestart");
+            assertTrue(button(panel,"academyRoll").isEnabled());
             assertFalse(button(panel,"academyNext").isEnabled());
         });
     }
