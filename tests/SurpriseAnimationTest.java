@@ -3,6 +3,11 @@ import Enums.SurpriseEventType;
 import View.SurpriseAnimationPanel;
 import View.SurpriseAnimationTimeline;
 import View.SurpriseVisual;
+import View.SurpriseRevealPanel;
+import javax.swing.*;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 
 import java.awt.Color;
@@ -142,4 +147,80 @@ public class SurpriseAnimationTest {
         }
     }
 
+
+    @Test public void timerCanBeStoppedAndRestartedOnTheEventThread() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            SurpriseAnimationPanel panel = new SurpriseAnimationPanel(
+                    visual(SurpriseEventType.GO_TO_FINISH,-1,-1,0));
+            try {
+                panel.play();
+                assertTrue(panel.isAnimating());
+                panel.stop();
+                assertFalse(panel.isAnimating());
+                panel.play();
+                assertEquals(0,panel.getProgress(),0);
+                assertTrue(panel.isAnimating());
+            } finally { panel.stop(); }
+            assertFalse(panel.isAnimating());
+        });
+    }
+
+    @Test public void continueCancelsAnimationAndCallsItsCallback() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicInteger calls = new AtomicInteger();
+            SurpriseRevealPanel panel = new SurpriseRevealPanel(
+                    visual(SurpriseEventType.BACK_3_SQUARES,5,2,0),calls::incrementAndGet);
+            try {
+                panel.play();
+                JButton button=(JButton)find(panel,"surpriseContinue");
+                assertTrue(button.isEnabled());
+                button.doClick(0);
+                assertFalse(panel.isAnimating());
+                assertEquals(1,calls.get());
+            } finally { panel.stop(); }
+        });
+    }
+
+    @Test public void revealUsesResolvedTextAndFitsDesktopAndSmallWindows() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            SurpriseVisual v = SurpriseVisual.fromResolution(new SurpriseResolution(
+                    SurpriseEventType.MOVE_OPPONENT_BACK,1,2,6,4,
+                    "OPPONENT DETOUR!","Rolled 5; opponent moves back 2 squares. A Double Block stops it."),
+                    Color.BLUE,"Blue",5);
+            SurpriseRevealPanel panel = new SurpriseRevealPanel(v,()->{});
+            assertEquals(v.title(),((JLabel)find(panel,"surpriseTitle")).getText());
+            assertEquals(v.description(),((JTextArea)find(panel,"surpriseDescription")).getText());
+            assertEquals("−2 STEPS",((JLabel)find(panel,"surpriseResult")).getText());
+            for(int[] size:new int[][]{{800,510},{510,390}}){
+                panel.setSize(size[0],size[1]);
+                layout(panel);
+                for(String name:new String[]{"surpriseAnimation","surpriseDescription","surpriseContinue"}){
+                    Component c=find(panel,name);
+                    assertNotNull(c);
+                    assertTrue(c.getWidth()>0 && c.getHeight()>0);
+                    java.awt.Rectangle bounds=SwingUtilities.convertRectangle(c.getParent(),c.getBounds(),panel);
+                    assertTrue(panel.getBounds().contains(bounds));
+                }
+                BufferedImage frame=new BufferedImage(size[0],size[1],BufferedImage.TYPE_INT_RGB);
+                Graphics2D g=frame.createGraphics();
+                panel.printAll(g);g.dispose();
+            }
+        });
+    }
+
+    private static void layout(Container parent) {
+        parent.doLayout();
+        for(Component c:parent.getComponents()) if(c instanceof Container child) layout(child);
+    }
+
+    private static Component find(Container parent,String name) {
+        for(Component c:parent.getComponents()){
+            if(name.equals(c.getName()))return c;
+            if(c instanceof Container child){
+                Component found=find(child,name);
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
 }

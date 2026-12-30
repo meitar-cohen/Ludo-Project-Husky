@@ -88,8 +88,16 @@ final class SurpriseFlow {
         SurpriseResolution outcome = controller.applyType(type, pieceIndex,
                 board.getActiveRouteSize(pieceIndex), opponent, opponentPiece, die);
 
-        SurpriseDialog dialog = new SurpriseDialog(owner,
-                outcome.getTitle(), outcome.getHeading(), outcome.getDescription());
+        // Render the already-resolved outcome: do not roll again or reapply the effect.
+        String[] names = game.getPlayerNames();
+        String[] colors = game.getPlayerColors();
+        int affected = outcome.getAffectedPlayer();
+        if (affected < 0 || affected >= names.length || affected >= colors.length) {
+            affected = game.getCurrentPlayerIndex();
+        }
+        SurpriseVisual visual = SurpriseVisual.fromResolution(outcome,
+                BoardPanel.colorOf(colors[affected]), names[affected], die);
+        SurpriseDialog dialog = new SurpriseDialog(owner, visual);
         dialog.setVisible(true);
         status.accept(outcome.getDescription());
         if (outcome.shouldClearHighlight()) {
