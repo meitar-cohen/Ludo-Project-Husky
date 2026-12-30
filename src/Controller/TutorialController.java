@@ -3,6 +3,8 @@ package Controller;
 import Enums.RollAction;
 import Enums.Stage;
 import Enums.SquareType;
+import Enums.SurpriseEventType;
+import Model.SurprisePlan;
 import Model.BoardGeometry;
 import Model.Square;
 import Model.Question;
@@ -46,6 +48,11 @@ public final class TutorialController {
     private int eventStep;
     private QuestionEvent question;
     private String eventFeedback;
+    private SurpriseController surprises;
+    private SurprisePlan revealedSurprise;
+    private int opponentPawn, opponentDie;
+    private boolean ultraBoostUsed;
+
 
     public TutorialController() {
         loadLesson(0);
@@ -62,12 +69,14 @@ public final class TutorialController {
         }, rings==0?"Easy":rings==1?"Medium":"Hard");
         movement = new MovementController(game);
         turns = new TurnController(game, movement);
+        surprises = new SurpriseController(game,movement,turns);
         action = Action.ROLL;
         outcome = Outcome.NONE;
         stepDie = 0;
         eligiblePawn = -1;
         destinationStep = -1;
         boostDie=0;rolledSteps=0;eventStep=-1;question=null;eventFeedback="";
+        revealedSurprise=null;opponentPawn=-1;opponentDie=0;ultraBoostUsed=false;
         for (int corner = 0; corner < 4; corner++) {
             int start=corner*(route.size()/4);
             game.getBoard().putSpecialSquare(route.get(start),new Square(SquareType.START,null,corner));
@@ -95,6 +104,16 @@ public final class TutorialController {
                 game.getBoard().putSpecialSquare(squareAt(STUDENT,eventStep),
                         new Square(SquareType.QUESTION,null,0,lesson.questionDifficulty()));
                 question=practiceQuestion(lesson.questionDifficulty());
+            }
+            case SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP,SURPRISE_ULTRABOOST -> {
+                placePawn(STUDENT,0,1);
+                eventStep=5;
+                game.getBoard().putSpecialSquare(squareAt(STUDENT,eventStep),
+                        new Square(SquareType.SURPRISE,null,0));
+                if(lesson==TutorialLesson.SURPRISE_OPPONENT) {
+                    placePawn(1,0,8);
+                    placePawn(1,1,12);
+                }
             }
             default -> { /* starting with all pawns in the castle */ }
         }
@@ -133,11 +152,16 @@ public final class TutorialController {
     }
 
     private Outcome resolveLanding(int slot) {
-        Point position=boardPositions()[STUDENT][slot];
-        int opponent=1;
+        return resolveLanding(STUDENT,slot);
+    }
+
+    private Outcome resolveLanding(int player,int slot) {
+        Point position=boardPositions()[player][slot];
+        if(position==null) return Outcome.MOVE_COMPLETE;
+        int opponent=1-player;
         int victim=BoardCollisionRules.singlePawnAt(boardPositions()[opponent],position);
         if(victim<0) return Outcome.MOVE_COMPLETE;
-        if(protectedFor(position,STUDENT) || protectedFor(position,opponent)) return Outcome.PROTECTED;
+        if(protectedFor(position,player) || protectedFor(position,opponent)) return Outcome.PROTECTED;
         return movement.sendPieceToCastle(opponent,victim)?Outcome.CAPTURED:Outcome.MOVE_COMPLETE;
     }
 
@@ -145,17 +169,23 @@ public final class TutorialController {
     public boolean roll() {
         if (action != Action.ROLL) return false;
 
+        ultraBoostUsed=turns.isUltraBoostRollPending();
+        if(ultraBoostUsed) eventFeedback="UltraBoost applies to this roll only.";
         stepDie = switch (LESSONS[index]) {
             case ROLL_DICE, MOVE_PAWN, CAPTURE, STAR_PROTECTION, OWN_ARROW_PROTECTION, OTHER_ARROW_CAPTURE, DOUBLE_BLOCK, BLOCK_CHOOSE_ANOTHER -> 4;
             case LEAVE_CASTLE, THREE_SIXES -> 6;
             case MEDIUM_BOOST,HARD_BOOST,ZERO_BOOST -> 3;
-            case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD -> 4;
+            case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD,
+                    SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP -> 4;
+            case SURPRISE_ULTRABOOST -> ultraBoostUsed?2:4;
         };
         boostDie=switch(LESSONS[index]) {
             case MEDIUM_BOOST -> 3;
             case HARD_BOOST -> 5;
             case ZERO_BOOST -> 1;
-            case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD -> 2;
+            case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD,
+                    SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP -> 2;
+            case SURPRISE_ULTRABOOST -> ultraBoostUsed?5:2;
             default -> 0;
         };
         rolledSteps=turns.calculateSteps(stepDie,boostDie);
@@ -228,6 +258,12 @@ public final class TutorialController {
                 eligiblePawn=-1;destinationStep=-1;
                 return true;
             }
+            if(LESSONS[index].hasSurprise() && revealedSurprise==null && reachable==eventStep) {
+                action=Action.REVEAL_SURPRISE;
+                outcome=Outcome.NONE;
+                eligiblePawn=-1;destinationStep=-1;
+                return true;
+            }
         } else {
             return false;
         }
@@ -244,7 +280,78 @@ public final class TutorialController {
             }
         } else {
             turns.passTurn();
-            complete(moveOutcome);
+            if(ultraBoostUsed) {
+                eventFeedback="Moved "+rolledSteps+" squares. UltraBoost is spent; normal Medium Boost (1–3) returns.";
+                complete(Outcome.ULTRABOOST_COMPLETE);
+            } else complete(moveOutcome);
+        }
+        return true;
+    }
+
+    /** A deterministic result teaches every strategy without altering the live game's probabilities. */
+    public boolean revealSurprise() {
+        if(action!=Action.REVEAL_SURPRISE) return false;
+        revealedSurprise=surprises.resolveForPiece(LESSONS[index].surpriseType(),0,route.size());
+        if(revealedSurprise.getType()==SurpriseEventType.MOVE_OPPONENT_BACK
+                && !surprises.eligibleOpponentPieces(1).isEmpty()) {
+            action=Action.SELECT_OPPONENT;
+            eventFeedback="Two blue pawns can be moved.";
+            return true;
+        }
+        return applySurprise(-1,-1,0);
+    }
+
+    public boolean chooseOpponentPawn(int player,int slot) {
+        if(action!=Action.SELECT_OPPONENT || player!=1
+                || !surprises.eligibleOpponentPieces(player).contains(slot)) return false;
+        opponentPawn=slot;
+        action=Action.ROLL_OPPONENT_DIE;
+        eventFeedback="Selected: Blue pawn "+(slot+1)+".";
+        return true;
+    }
+
+    public boolean rollOpponentDie() {
+        if(action!=Action.ROLL_OPPONENT_DIE) return false;
+        opponentDie=5;
+        return applySurprise(1,opponentPawn,opponentDie);
+    }
+
+    private boolean applySurprise(int opponent,int slot,int dieValue) {
+        SurpriseResolution result=surprises.apply(revealedSurprise,0,route.size(),opponent,slot,dieValue);
+        eventFeedback=result.getDescription();
+        if(result.hasAnimatedMovement()) resolveLanding(result.getAffectedPlayer(),result.getAffectedPiece());
+        if(result.getType()==SurpriseEventType.MOVE_OPPONENT_BACK && opponent>=0) {
+            eventFeedback="Rolled "+dieValue+". Round up "+dieValue+"/2: move Blue back "
+                    +(result.getBeforeStep()-result.getAfterStep())+" squares.";
+        }
+        if(turns.hasExtraTurn()) {
+            turns.grantExtraTurn();
+            outcome=Outcome.ULTRABOOST_READY;
+            action=Action.ROLL;
+            stepDie=0;boostDie=0;rolledSteps=0;
+        } else {
+            turns.passTurn();
+            if(result.getType()==SurpriseEventType.LOSE_NEXT_TURN) {
+                action=Action.PLAY_PARTNER_TURN;
+                outcome=Outcome.SURPRISE_RESULT;
+                stepDie=0;boostDie=0;rolledSteps=0;
+            } else complete(Outcome.SURPRISE_RESULT);
+        }
+        return true;
+    }
+
+    /** The partner has only castle pawns. Fixed non-six rolls let the learner observe the actual skip logic. */
+    public boolean playPartnerTurn() {
+        if(action!=Action.PLAY_PARTNER_TURN || game.getCurrentPlayer()!=1) return false;
+        stepDie=4;boostDie=1;rolledSteps=turns.calculateSteps(stepDie,boostDie);
+        turns.registerRollAndCheckThirdSix(stepDie);
+        turns.finishRoll(stepDie,boostDie);
+        turns.passTurn();
+        if(game.getCurrentPlayer()==1) {
+            eventFeedback="Blue rolled 4. Red's next turn was skipped, so Blue rolls again.";
+        } else {
+            eventFeedback="Blue finished its second turn. Red can play again; the penalty is used up.";
+            complete(Outcome.SURPRISE_RESULT);
         }
         return true;
     }
@@ -326,6 +433,9 @@ public final class TutorialController {
                 eventStep, action==Action.ANSWER_QUESTION
                     ?new TutorialSnapshot.PracticeQuestion(question.getQuestion().getText(),
                         question.getQuestion().getDifficulty(),List.of(question.getQuestion().getOptions()))
-                    :null,eventFeedback,pawns);
+                    :null,eventFeedback,revealedSurprise==null?null:revealedSurprise.getType(),
+                action==Action.SELECT_OPPONENT?surprises.eligibleOpponentPieces(1):List.of(),
+                opponentDie,game.isSkipNextTurnPending(STUDENT),turns.isUltraBoostRollPending(),
+                ultraBoostUsed,pawns);
     }
 }

@@ -1,5 +1,6 @@
 import Controller.TutorialController;
 import Enums.PieceState;
+import Enums.SurpriseEventType;
 import Enums.TutorialLesson;
 import Model.TutorialSnapshot;
 import Model.TutorialSnapshot.Action;
@@ -144,14 +145,26 @@ public class TutorialControllerTest {
         assertTrue(tutorial.roll());
         assertTrue(tutorial.next());
         while(tutorial.snapshot().lesson()!=lesson) {
-            assertTrue(tutorial.roll());
-            if(tutorial.snapshot().action()==Action.SELECT_PAWN)
-                assertTrue(tutorial.selectPawn(0,tutorial.snapshot().eligiblePawn()));
-            if(tutorial.snapshot().action()==Action.ANSWER_QUESTION)
-                assertTrue(tutorial.answerQuestion(0));
+            completeExercise(tutorial);
             assertTrue(tutorial.next());
         }
         return tutorial;
+    }
+
+    private void completeExercise(TutorialController tutorial) {
+        for(int i=0;i<12 && tutorial.snapshot().action()!=Action.CONTINUE;i++) {
+            assertTrue(switch(tutorial.snapshot().action()) {
+                case ROLL -> tutorial.roll();
+                case SELECT_PAWN -> tutorial.selectPawn(0,tutorial.snapshot().eligiblePawn());
+                case ANSWER_QUESTION -> tutorial.answerQuestion(0);
+                case REVEAL_SURPRISE -> tutorial.revealSurprise();
+                case SELECT_OPPONENT -> tutorial.chooseOpponentPawn(1,0);
+                case ROLL_OPPONENT_DIE -> tutorial.rollOpponentDie();
+                case PLAY_PARTNER_TURN -> tutorial.playPartnerTurn();
+                default -> false;
+            });
+        }
+        assertEquals(Action.CONTINUE,tutorial.snapshot().action());
     }
 
     private TutorialSnapshot playAdvanced(TutorialLesson lesson) {
@@ -323,11 +336,151 @@ public class TutorialControllerTest {
         assertEquals(advanced(TutorialLesson.QUESTION_HARD).snapshot(),tutorial.snapshot());
     }
 
-    @Test public void completedLastLessonCannotAdvanceTwice() {
-        TutorialController tutorial=advanced(TutorialLesson.QUESTION_HARD);
+    private TutorialController landedOnSurprise(TutorialLesson lesson) {
+        TutorialController tutorial=advanced(lesson);
         assertTrue(tutorial.roll());
         assertTrue(tutorial.selectPawn(0,0));
-        assertTrue(tutorial.answerQuestion(2));
+        assertEquals(Action.REVEAL_SURPRISE,tutorial.snapshot().action());
+        assertEquals(5,tutorial.snapshot().pawns().get(0).step());
+        assertNull(tutorial.snapshot().revealedSurprise());
+        return tutorial;
+    }
+
+    @Test public void surpriseFinishMovesPawnToGoalAndPassesTurn() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_FINISH);
+        assertTrue(tutorial.revealSurprise());
+        assertEquals(SurpriseEventType.GO_TO_FINISH,tutorial.snapshot().revealedSurprise());
+        assertEquals(PieceState.FINISHED,tutorial.snapshot().pawns().get(0).state());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        assertEquals(Action.CONTINUE,tutorial.snapshot().action());
+    }
+
+    @Test public void surpriseReturnsOnlyActivePawnToCastle() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_CASTLE);
+        assertTrue(tutorial.revealSurprise());
+        assertEquals(PieceState.CASTLE,tutorial.snapshot().pawns().get(0).state());
+        assertEquals(0,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(Outcome.SURPRISE_RESULT,tutorial.snapshot().outcome());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+    }
+
+    @Test public void surpriseMovesActivePawnBackExactlyThree() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_BACK_THREE);
+        assertTrue(tutorial.revealSurprise());
+        assertEquals(2,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(PieceState.BOARD,tutorial.snapshot().pawns().get(0).state());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+    }
+
+    @Test public void opponentSurpriseRequiresEligiblePawnAndNormalDie() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_OPPONENT);
+        assertTrue(tutorial.revealSurprise());
+        TutorialSnapshot before=tutorial.snapshot();
+        assertEquals(java.util.List.of(0,1),before.opponentChoices());
+        assertThrows(UnsupportedOperationException.class,()->before.opponentChoices().clear());
+        assertFalse(tutorial.chooseOpponentPawn(0,0));
+        assertFalse(tutorial.chooseOpponentPawn(1,2));
+        assertFalse(tutorial.chooseOpponentPawn(1,-1));
+        assertFalse(tutorial.rollOpponentDie());
+        assertFalse(tutorial.next());
+        assertEquals(before,tutorial.snapshot());
+        assertTrue(tutorial.chooseOpponentPawn(1,1));
+        assertEquals(Action.ROLL_OPPONENT_DIE,tutorial.snapshot().action());
+        assertFalse(tutorial.chooseOpponentPawn(1,0));
+        assertTrue(tutorial.rollOpponentDie());
+        assertEquals(5,tutorial.snapshot().opponentDie());
+        assertEquals(8,tutorial.snapshot().pawns().get(4).step());
+        assertEquals(9,tutorial.snapshot().pawns().get(5).step());
+        assertEquals(5,tutorial.snapshot().pawns().get(0).step());
+        assertFalse(tutorial.rollOpponentDie());
+    }
+
+    @Test public void otherOpponentPawnCanBeChosenIndependently() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_OPPONENT);
+        assertTrue(tutorial.revealSurprise());
+        assertTrue(tutorial.chooseOpponentPawn(1,0));
+        assertTrue(tutorial.rollOpponentDie());
+        assertEquals(5,tutorial.snapshot().pawns().get(4).step());
+        assertEquals(12,tutorial.snapshot().pawns().get(5).step());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+    }
+
+    @Test public void skipSurpriseConsumesExactlyOneTurnAndThenReturnsControl() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_SKIP);
+        assertTrue(tutorial.revealSurprise());
+        assertTrue(tutorial.snapshot().skipPending());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        assertEquals(Action.PLAY_PARTNER_TURN,tutorial.snapshot().action());
+        assertFalse(tutorial.next());
+        assertTrue(tutorial.playPartnerTurn());
+        assertFalse(tutorial.snapshot().skipPending());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        assertEquals(Action.PLAY_PARTNER_TURN,tutorial.snapshot().action());
+        assertFalse(tutorial.next());
+        assertTrue(tutorial.playPartnerTurn());
+        assertEquals(0,tutorial.snapshot().currentPlayer());
+        assertEquals(Action.CONTINUE,tutorial.snapshot().action());
+        assertFalse(tutorial.playPartnerTurn());
+    }
+
+    @Test public void ultraBoostGrantsImmediateExtraRollAndIsConsumedByIt() {
+        TutorialController tutorial=landedOnSurprise(TutorialLesson.SURPRISE_ULTRABOOST);
+        assertTrue(tutorial.revealSurprise());
+        assertTrue(tutorial.snapshot().ultraBoostPending());
+        assertEquals(0,tutorial.snapshot().currentPlayer());
+        assertEquals(Action.ROLL,tutorial.snapshot().action());
+        assertFalse(tutorial.next());
+        assertTrue(tutorial.roll());
+        assertFalse(tutorial.snapshot().ultraBoostPending());
+        assertTrue(tutorial.snapshot().ultraBoostUsed());
+        assertEquals(5,tutorial.snapshot().boostDie());
+        assertEquals(8,tutorial.snapshot().rolledSteps());
+        assertEquals(13,tutorial.snapshot().destinationStep());
+        assertTrue(tutorial.selectPawn(0,0));
+        assertEquals(13,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        assertEquals(Outcome.ULTRABOOST_COMPLETE,tutorial.snapshot().outcome());
+        assertFalse(tutorial.roll());
+    }
+
+    @Test public void surpriseCannotBeRevealedBeforeLandingOrTwice() {
+        TutorialController tutorial=advanced(TutorialLesson.SURPRISE_FINISH);
+        assertFalse(tutorial.revealSurprise());
+        assertTrue(tutorial.roll());
+        assertFalse(tutorial.revealSurprise());
+        assertTrue(tutorial.selectPawn(0,0));
+        TutorialSnapshot landed=tutorial.snapshot();
+        assertFalse(tutorial.next());
+        assertFalse(tutorial.roll());
+        assertFalse(tutorial.answerQuestion(0));
+        assertFalse(tutorial.playPartnerTurn());
+        assertEquals(landed,tutorial.snapshot());
+        assertTrue(tutorial.revealSurprise());
+        TutorialSnapshot completed=tutorial.snapshot();
+        assertFalse(tutorial.revealSurprise());
+        assertEquals(completed,tutorial.snapshot());
+    }
+
+    @Test public void retryClearsPendingSurpriseTurnEffects() {
+        for(TutorialLesson lesson:new TutorialLesson[]{TutorialLesson.SURPRISE_SKIP,TutorialLesson.SURPRISE_ULTRABOOST}) {
+            TutorialController tutorial=landedOnSurprise(lesson);
+            assertTrue(tutorial.revealSurprise());
+            tutorial.retry();
+            assertEquals(advanced(lesson).snapshot(),tutorial.snapshot());
+        }
+    }
+
+    @Test public void tutorialIncludesEachProductionSurpriseExactlyOnce() {
+        java.util.EnumSet<SurpriseEventType> covered=java.util.EnumSet.noneOf(SurpriseEventType.class);
+        for(TutorialLesson lesson:TutorialLesson.values()) {
+            if(lesson.hasSurprise()) assertTrue(covered.add(lesson.surpriseType()));
+        }
+        assertEquals(java.util.EnumSet.allOf(SurpriseEventType.class),covered);
+    }
+
+    @Test public void completedLastLessonCannotAdvanceTwice() {
+        TutorialController tutorial=advanced(TutorialLesson.SURPRISE_ULTRABOOST);
+        completeExercise(tutorial);
         assertTrue(tutorial.next());
         assertEquals(Action.FINISHED,tutorial.snapshot().action());
         assertFalse(tutorial.next());

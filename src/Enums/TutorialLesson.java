@@ -17,16 +17,30 @@ public enum TutorialLesson {
     ZERO_BOOST(1),
     QUESTION_EASY(1,"easy"),
     QUESTION_MEDIUM(1,"medium"),
-    QUESTION_HARD(2,"hard");
+    QUESTION_HARD(2,"hard"),
+    SURPRISE_FINISH(SurpriseEventType.GO_TO_FINISH),
+    SURPRISE_OPPONENT(SurpriseEventType.MOVE_OPPONENT_BACK),
+    SURPRISE_CASTLE(SurpriseEventType.BACK_TO_CASTLE),
+    SURPRISE_BACK_THREE(SurpriseEventType.BACK_3_SQUARES),
+    SURPRISE_SKIP(SurpriseEventType.LOSE_NEXT_TURN),
+    SURPRISE_ULTRABOOST(SurpriseEventType.EXTRA_ULTRABOOST_TURN);
 
     private final int rings;
     private final String questionDifficulty;
+    private final SurpriseEventType surpriseType;
     TutorialLesson() { this(0,""); }
     TutorialLesson(int rings) { this(rings,""); }
     TutorialLesson(int rings,String questionDifficulty) {
+        this(rings,questionDifficulty,null);
+    }
+    TutorialLesson(SurpriseEventType surpriseType) { this(1,"",surpriseType); }
+    TutorialLesson(int rings,String questionDifficulty,SurpriseEventType surpriseType) {
         this.rings=rings;
         this.questionDifficulty=questionDifficulty;
+        this.surpriseType=surpriseType;
     }
+    public SurpriseEventType surpriseType(){return surpriseType;}
+    public boolean hasSurprise(){return surpriseType!=null;}
     public int rings(){return rings;}
     public String questionDifficulty(){return questionDifficulty;}
     public boolean hasQuestion(){return !questionDifficulty.isEmpty();}

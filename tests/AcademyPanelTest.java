@@ -150,6 +150,40 @@ public class AcademyPanelTest {
                 assertFalse(button(panel,"academyAnswer2").isEnabled());
                 click(panel,"academyNext");
             }
+            for(int i=0;i<6;i++) {
+                click(panel,"academyRoll");
+                click(panel,"academyPawn0_0");
+                assertFalse(button(panel,"academyNext").isEnabled());
+                assertEquals("Reveal Surprise",button(panel,"academyRoll").getText());
+                click(panel,"academyRoll");
+                if(i==0) {
+                    // A finished pawn remains visible in the goal.
+                    layout(panel);
+                    assertTrue(button(panel,"academyPawn0_0").isVisible());
+                }
+                if(i==1) {
+                    assertTrue(button(panel,"academyPawn1_0").isEnabled());
+                    assertTrue(button(panel,"academyPawn1_1").isEnabled());
+                    assertFalse(button(panel,"academyPawn1_2").isEnabled());
+                    click(panel,"academyPawn1_1");
+                    assertEquals("Roll Die",button(panel,"academyRoll").getText());
+                    click(panel,"academyRoll");
+                }
+                if(i==4) {
+                    assertFalse(button(panel,"academyNext").isEnabled());
+                    click(panel,"academyRoll");
+                    assertFalse(button(panel,"academyNext").isEnabled());
+                    click(panel,"academyRoll");
+                }
+                if(i==5) {
+                    assertEquals("Roll UltraBoost",button(panel,"academyRoll").getText());
+                    assertFalse(button(panel,"academyNext").isEnabled());
+                    click(panel,"academyRoll");
+                    click(panel,"academyPawn0_0");
+                }
+                assertTrue(button(panel,"academyNext").isEnabled());
+                click(panel,"academyNext");
+            }
             assertFalse(button(panel,"academyRoll").isEnabled());
             assertFalse(button(panel,"academyNext").isEnabled());
         });

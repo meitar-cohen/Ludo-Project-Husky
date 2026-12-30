@@ -47,9 +47,11 @@ final class AcademyBoardPanel extends JPanel {
         route=rings==0?inner:BoardGeometry.ringPath(15+2*rings,0);
         for (Pawn pawn:state.pawns()) {
             JButton button=pawns[pawn.player()][pawn.slot()];
-            button.setEnabled(state.action()==Action.SELECT_PAWN && pawn.player()==0
-                    && pawn.slot()==state.eligiblePawn());
-            button.setVisible(pawn.state()!=PieceState.FINISHED);
+            button.setEnabled((state.action()==Action.SELECT_PAWN && pawn.player()==0
+                    && pawn.slot()==state.eligiblePawn())
+                    || (state.action()==Action.SELECT_OPPONENT && pawn.player()==1
+                        && state.opponentChoices().contains(pawn.slot())));
+            button.setVisible(true);
         }
         revalidate();
         doLayout();
@@ -76,6 +78,10 @@ final class AcademyBoardPanel extends JPanel {
                 x=rings+(pawn.player()==0?1.8:10.8)+(pawn.slot()%2)*2.4;
                 y=rings+10.8+(pawn.slot()/2)*2.4;
                 size=1.45;
+            } else if(pawn.state()==PieceState.FINISHED) {
+                x=rings+6.6+pawn.slot()%2*.9+(pawn.player()==1?.45:0);
+                y=rings+8.15-pawn.slot()/2*.65;
+                size=.8;
             } else {
                 Point p=route.get(routeIndex(pawn));
                 x=p.x+.5; y=p.y+.5;
@@ -158,16 +164,21 @@ final class AcademyBoardPanel extends JPanel {
         g.fill(new RoundRectangle2D.Double(6.05,6.05,2.9,2.9,.55,.55));
         g.setColor(new Color(236,247,255));
         g.setFont(new Font("Segoe UI",Font.BOLD,1).deriveFont(.49f));
-        g.drawString("GOAL",6.8f,7.67f);
+        g.drawString("GOAL",6.8f,7.15f);
         g.translate(-rings,-rings);
         if(state!=null && state.eventStep()>=0) {
             Point event=route.get(Math.floorMod(start(0)+state.eventStep(),route.size()));
-            Color questionColor=switch(state.lesson().questionDifficulty()){
-                case "easy"->BoardPanel.Q_EASY;
-                case "medium"->BoardPanel.Q_MEDIUM;
-                default->BoardPanel.Q_HARD;
-            };
-            tile(g,event.x,event.y,questionColor);symbol(g,event,"?",new Color(24,44,69));
+            if(state.lesson().hasSurprise()) {
+                tile(g,event.x,event.y,BoardPanel.SURPRISE);
+                symbol(g,event,"!",Color.WHITE);
+            } else {
+                Color questionColor=switch(state.lesson().questionDifficulty()){
+                    case "easy"->BoardPanel.Q_EASY;
+                    case "medium"->BoardPanel.Q_MEDIUM;
+                    default->BoardPanel.Q_HARD;
+                };
+                tile(g,event.x,event.y,questionColor);symbol(g,event,"?",new Color(24,44,69));
+            }
         }
         if(state!=null && state.action()==Action.SELECT_PAWN) {
             Pawn pawn=state.pawns().get(state.eligiblePawn());

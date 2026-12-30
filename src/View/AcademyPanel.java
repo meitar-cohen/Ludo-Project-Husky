@@ -28,6 +28,8 @@ public final class AcademyPanel extends JPanel {
     private final JPanel boostArea=new JPanel(new BorderLayout());
     private final JPanel dicePair=new JPanel(new GridLayout(1,0,8,0));
     private final JLabel boostTitle=label("BOOST DIE",12,true,ICE);
+    private final JLabel stepTitle=label("STEP DIE",12,true,ICE);
+    private final JLabel surpriseCaption=label("",15,true,ICE);
     private final JLabel equation=label("",16,true,ICE);
     private final JLabel questionText=label("",16,true,WHITE);
     private final JButton[] answerButtons=new JButton[4];
@@ -117,7 +119,7 @@ public final class AcademyPanel extends JPanel {
         JPanel dice=new JPanel(new BorderLayout(0,4));dice.setOpaque(false);
         dicePair.setOpaque(false);
         JPanel stepArea=new JPanel(new BorderLayout());stepArea.setOpaque(false);
-        JLabel stepTitle=label("STEP DIE",12,true,ICE);stepTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        stepTitle.setHorizontalAlignment(SwingConstants.CENTER);
         stepArea.add(stepTitle,BorderLayout.NORTH);stepArea.add(die,BorderLayout.CENTER);
         boostArea.setOpaque(false);
         boostTitle.setHorizontalAlignment(SwingConstants.CENTER);
@@ -138,11 +140,25 @@ public final class AcademyPanel extends JPanel {
             answers.add(answer);answerButtons[i]=answer;
         }
         questionPanel.add(answers,BorderLayout.CENTER);exerciseArea.add(questionPanel,"question");
+        JPanel surpriseCard=new JPanel(new BorderLayout(0,6));surpriseCard.setOpaque(false);
+        surpriseCard.add(new SurpriseBadge(),BorderLayout.CENTER);
+        surpriseCaption.setHorizontalAlignment(SwingConstants.CENTER);
+        surpriseCard.add(surpriseCaption,BorderLayout.SOUTH);
+        exerciseArea.add(surpriseCard,"surprise");
         controls.add(exerciseArea,BorderLayout.CENTER);
         JPanel actions=new JPanel(new GridLayout(2,2,8,8));actions.setOpaque(false);
         roll.setName("academyRoll");next.setName("academyNext");
+        roll.setBorder(new EmptyBorder(11,6,11,6));
         previous.setName("academyPrevious");retry.setName("academyRetry");
-        roll.addActionListener(e->{if(tutorial.roll())refresh();});
+        roll.addActionListener(e->{
+            boolean changed=switch(tutorial.snapshot().action()){
+                case REVEAL_SURPRISE -> tutorial.revealSurprise();
+                case ROLL_OPPONENT_DIE -> tutorial.rollOpponentDie();
+                case PLAY_PARTNER_TURN -> tutorial.playPartnerTurn();
+                default -> tutorial.roll();
+            };
+            if(changed) refresh();
+        });
         next.addActionListener(e->{if(tutorial.next())refresh();});
         previous.addActionListener(e->{if(tutorial.previous())refresh();});
         retry.addActionListener(e->{tutorial.retry();refresh();});
@@ -157,18 +173,25 @@ public final class AcademyPanel extends JPanel {
     }
 
     private void selectPawn(int player,int slot) {
-        if(tutorial!=null && tutorial.selectPawn(player,slot))refresh();
+        if(tutorial!=null && (tutorial.snapshot().action()==Action.SELECT_OPPONENT
+                ?tutorial.chooseOpponentPawn(player,slot):tutorial.selectPawn(player,slot))) refresh();
     }
 
     private void refresh() {
         TutorialSnapshot s=tutorial.snapshot();
-        board.update(s);die.value=s.stepDie();die.repaint();
-        boost.value=s.boostDie();boost.repaint();
-        if(s.lesson().rings()>0) {
+        board.update(s);
+        boolean opponentRoll=s.action()==Action.ROLL_OPPONENT_DIE || s.opponentDie()>0;
+        boolean ultra=s.ultraBoostPending() || s.ultraBoostUsed();
+        die.value=opponentRoll?s.opponentDie():s.stepDie();die.repaint();
+        stepTitle.setText(opponentRoll?"NORMAL DIE":s.action()==Action.PLAY_PARTNER_TURN?"BLUE STEP DIE":"STEP DIE");
+        boost.value=s.boostDie();boost.ultra=ultra;boost.repaint();
+        if(s.lesson().rings()>0 && !opponentRoll) {
             if(boostArea.getParent()!=dicePair) dicePair.add(boostArea);
-            boostTitle.setText(s.lesson().rings()==1?"BOOST DIE (1–3)":"BOOST DIE (1–6)");
+            boostTitle.setText(ultra?"ULTRABOOST (1–6)":s.lesson().rings()==1?"BOOST DIE (1–3)":"BOOST DIE (1–6)");
+            boostTitle.setForeground(ultra?new Color(231,188,255):ICE);
         } else dicePair.remove(boostArea);
-        equation.setText(s.boostDie()>0?s.stepDie()+" × ("+s.boostDie()+" − 1) = "+s.rolledSteps():"");
+        equation.setText(opponentRoll?(s.opponentDie()>0?"Round up ("+s.opponentDie()+" / 2) = "+((s.opponentDie()+1)/2):"")
+                :s.boostDie()>0?s.stepDie()+" × ("+s.boostDie()+" − 1) = "+s.rolledSteps():"");
         if(s.question()!=null) {
             questionText.setText(wrapped(s.question().text()));
             for(int i=0;i<4;i++) {
@@ -177,9 +200,13 @@ public final class AcademyPanel extends JPanel {
             exerciseCards.show(exerciseArea,"question");
         } else {
             for(JButton answer:answerButtons) answer.setEnabled(false);
-            exerciseCards.show(exerciseArea,"dice");
+            if(s.action()==Action.REVEAL_SURPRISE || s.action()==Action.SELECT_OPPONENT) {
+                surpriseCaption.setText(s.action()==Action.REVEAL_SURPRISE?"SURPRISE SQUARE":"SELECT BLUE PAWN");
+                exerciseCards.show(exerciseArea,"surprise");
+            } else exerciseCards.show(exerciseArea,"dice");
         }
-        progress.setText("EXERCISE "+(s.lessonIndex()+1)+" OF "+s.lessonCount());
+        progress.setText("EXERCISE "+(s.lessonIndex()+1)+" OF "+s.lessonCount()
+                +(s.revealedSurprise()!=null?"  •  "+s.revealedSurprise().getProbabilityPercent()+"% in game":""));
         title.setText(wrapped(switch(s.lesson()) {
             case ROLL_DICE -> "Roll the step die";
             case LEAVE_CASTLE -> "Bring a pawn out";
@@ -197,9 +224,19 @@ public final class AcademyPanel extends JPanel {
             case QUESTION_EASY -> "Easy question";
             case QUESTION_MEDIUM -> "Medium question";
             case QUESTION_HARD -> "Hard question";
+            case SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP,SURPRISE_ULTRABOOST ->
+                s.revealedSurprise()==null?"Discover a surprise":switch(s.revealedSurprise()) {
+                    case GO_TO_FINISH -> "Instant finish";
+                    case MOVE_OPPONENT_BACK -> "Opponent movement";
+                    case BACK_TO_CASTLE -> "Return to castle";
+                    case BACK_3_SQUARES -> "Back 3 squares";
+                    case LOSE_NEXT_TURN -> "Skip next turn";
+                    case EXTRA_ULTRABOOST_TURN -> "UltraBoost bonus";
+                };
         }));
         String prompt=switch(s.action()) {
-            case ROLL -> s.consecutiveSixes()>0
+            case ROLL -> s.ultraBoostPending()?"Roll again with the 6-sided UltraBoost instead of the usual 3-sided Boost."
+                    :s.consecutiveSixes()>0
                     ?"You earned another roll. Press Roll Dice again."
                     :switch(s.lesson()) {
                         case CAPTURE -> "Roll the die to reach the blue pawn on a regular square.";
@@ -212,6 +249,8 @@ public final class AcademyPanel extends JPanel {
                         case HARD_BOOST -> "Hard uses a step die (1–6) and a Boost die (1–6). Roll both.";
                         case ZERO_BOOST -> "Roll both dice to see what happens when Boost is 1.";
                         case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD -> "Land on the coloured question square. Answer to move forward or backward.";
+                        case SURPRISE_FINISH,SURPRISE_OPPONENT,SURPRISE_CASTLE,SURPRISE_BACK_THREE,SURPRISE_SKIP,SURPRISE_ULTRABOOST ->
+                            "Roll and land on the purple (!) square to discover an effect.";
                         default -> "Press Roll Dice to see what happens in this exercise.";
                     };
             case SELECT_PAWN -> s.outcome()==TutorialSnapshot.Outcome.SELECT_CASTLE_PAWN
@@ -222,11 +261,16 @@ public final class AcademyPanel extends JPanel {
                             ?"Select the highlighted red pawn with a free route. You must use the full roll if possible."
                             :"Click the highlighted red pawn. The golden squares show its route.";
             case ANSWER_QUESTION -> "Answer to move "+(s.lesson().questionDifficulty().equals("easy")?1:s.lesson().questionDifficulty().equals("medium")?2:3)+" square(s).";
-            case CONTINUE -> "Select Next to try the next exercise.";
+            case REVEAL_SURPRISE -> "You landed on a surprise square. Reveal the practice result.";
+            case SELECT_OPPONENT -> "Click either highlighted blue pawn on the board.";
+            case ROLL_OPPONENT_DIE -> "Roll one die. Blue moves back half, rounded up.";
+            case PLAY_PARTNER_TURN -> "Play Blue's turn and watch whose turn comes next.";
+            case CONTINUE -> s.lessonIndex()+1==s.lessonCount()?"Select Finish to complete your training.":"Select Next to try the next exercise.";
             case FINISHED -> "You completed the available practice exercises. Return to Academy Menu or practise again.";
         };
         instruction.setText(wrapped(prompt));
-        turn.setText(s.currentPlayer()==0?"Current player: Red (you)":"Current player: Blue");
+        turn.setText((s.currentPlayer()==0?"Current player: Red (you)":"Current player: Blue")
+                +(s.skipPending()?" • Red skips next":""));
         outcome.setText(wrapped(switch(s.outcome()) {
             case NEED_SIX -> "No pawn is on the board. You need a 6 to leave the castle; the turn passes.";
             case EXTRA_ROLL -> "A 6 earns an extra roll.";
@@ -242,10 +286,18 @@ public final class AcademyPanel extends JPanel {
                     :"The star protects both pawns. No capture occurs.";
             case BLOCK_STOP -> "A Double Block cannot be crossed or landed on. With no other move available, Red stops one square before it.";
             case ZERO_BOOST -> "Boost 1 gives zero movement. No six was rolled, so the turn passes.";
-            case QUESTION_CORRECT,QUESTION_WRONG -> s.eventFeedback();
-            default -> "";
+            case QUESTION_CORRECT,QUESTION_WRONG,ULTRABOOST_COMPLETE,ULTRABOOST_READY,SURPRISE_RESULT -> s.eventFeedback();
+            default -> s.eventFeedback();
         }));
-        roll.setEnabled(s.action()==Action.ROLL);
+        roll.setText(switch(s.action()){
+            case REVEAL_SURPRISE -> "Reveal Surprise";
+            case ROLL_OPPONENT_DIE -> "Roll Die";
+            case PLAY_PARTNER_TURN -> "Blue's Turn";
+            case ROLL -> s.ultraBoostPending()?"Roll UltraBoost":"Roll Dice";
+            default -> "Roll Dice";
+        });
+        roll.setEnabled(s.action()==Action.ROLL || s.action()==Action.REVEAL_SURPRISE
+                || s.action()==Action.ROLL_OPPONENT_DIE || s.action()==Action.PLAY_PARTNER_TURN);
         next.setEnabled(s.action()==Action.CONTINUE);
         next.setText(s.lessonIndex()+1==s.lessonCount()?"Finish":"Next");
         previous.setEnabled(s.lessonIndex()>0);
@@ -254,7 +306,7 @@ public final class AcademyPanel extends JPanel {
     }
 
     private static String wrapped(String text) {
-        return "<html><div style='width: 215px'>"+text+"</div></html>";
+        return "<html><div style='width: 260px'>"+text+"</div></html>";
     }
     private static JLabel label(String value,int size,boolean bold,Color color) {
         JLabel l=new JLabel(value);l.setFont(new Font("Segoe UI",bold?Font.BOLD:Font.PLAIN,size));
@@ -312,8 +364,29 @@ public final class AcademyPanel extends JPanel {
         }
         g.dispose();
     }
+    /** An independent practice marker, styled like the game's purple surprise square. */
+    private static final class SurpriseBadge extends JPanel {
+        SurpriseBadge(){setOpaque(false);}
+        @Override protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g=(Graphics2D)graphics.create();GameScreen.quality(g);
+            int d=Math.min(130,Math.min(getWidth()-14,getHeight()-14));
+            if(d<=0){g.dispose();return;}
+            int x=(getWidth()-d)/2,y=(getHeight()-d)/2;
+            g.setColor(new Color(178,120,255,55));g.fillRoundRect(x-7,y-7,d+14,d+14,28,28);
+            g.setPaint(new GradientPaint(x,y,new Color(203,155,255),x+d,y+d,new Color(106,58,193)));
+            g.fillRoundRect(x,y,d,d,24,24);
+            g.setColor(new Color(255,241,255));g.setStroke(new BasicStroke(2));g.drawRoundRect(x+2,y+2,d-4,d-4,24,24);
+            g.setFont(new Font("Segoe UI",Font.BOLD,Math.max(12,d*2/3)));
+            FontMetrics fm=g.getFontMetrics();
+            g.drawString("!",x+(d-fm.stringWidth("!"))/2,y+(d-fm.getHeight())/2+fm.getAscent());
+            g.dispose();
+        }
+    }
+
     private static final class DieView extends JPanel {
         int value;
+        boolean ultra;
         DieView(){setOpaque(false);setPreferredSize(new Dimension(100,104));}
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
@@ -321,8 +394,8 @@ public final class AcademyPanel extends JPanel {
             int d=Math.min(106,Math.min(getWidth()-12,getHeight()-12));
             if(d<=0){g.dispose();return;}
             int x=(getWidth()-d)/2,y=(getHeight()-d)/2;
-            g.setColor(new Color(116,198,255,65));g.fillRoundRect(x-5,y-5,d+10,d+10,24,24);
-            g.setPaint(new GradientPaint(x,y,Color.WHITE,x+d,y+d,new Color(165,207,244)));
+            g.setColor(ultra?new Color(207,144,255,100):new Color(116,198,255,65));g.fillRoundRect(x-5,y-5,d+10,d+10,24,24);
+            g.setPaint(new GradientPaint(x,y,Color.WHITE,x+d,y+d,ultra?new Color(199,154,250):new Color(165,207,244)));
             g.fillRoundRect(x,y,d,d,19,19);
             g.setColor(new Color(14,37,78));
             if(value==0){g.setFont(new Font("Segoe UI",Font.BOLD,d/2));g.drawString("?",x+d/3,y+2*d/3);}
