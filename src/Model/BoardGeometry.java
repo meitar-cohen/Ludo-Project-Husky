@@ -8,6 +8,18 @@ import java.util.List;
 public final class BoardGeometry {
     private BoardGeometry() { }
 
+    /** Clockwise outer/middle ring, indexed from its top-left corner. */
+    public static List<Point> ringPath(int boardSize,int ring) {
+        int n=boardSize-2*ring;
+        if(ring<0 || n<2) throw new IllegalArgumentException("Invalid board ring");
+        List<Point> path=new ArrayList<>();
+        for(int c=0;c<n;c++) path.add(new Point(ring+c,ring));
+        for(int r=1;r<n;r++) path.add(new Point(ring+n-1,ring+r));
+        for(int c=n-2;c>=0;c--) path.add(new Point(ring+c,ring+n-1));
+        for(int r=n-2;r>=1;r--) path.add(new Point(ring,ring+r));
+        return path;
+    }
+
     public static List<Point> innerPath(int offset) {
         List<Point> path = new ArrayList<>();
         for (int c = 1; c <= 5; c++) path.add(new Point(c, 6));

@@ -22,7 +22,15 @@ public final class AcademyPanel extends JPanel {
     private final JLabel progress=label("",14,true,ICE), title=label("",26,true,WHITE);
     private final JLabel instruction=label("",17,false,WHITE), outcome=label("",15,true,new Color(255,215,118));
     private final JLabel turn=label("",13,true,ICE);
-    private final DieView die=new DieView();
+    private final DieView die=new DieView(), boost=new DieView();
+    private final CardLayout exerciseCards=new CardLayout();
+    private final JPanel exerciseArea=new JPanel(exerciseCards);
+    private final JPanel boostArea=new JPanel(new BorderLayout());
+    private final JPanel dicePair=new JPanel(new GridLayout(1,0,8,0));
+    private final JLabel boostTitle=label("BOOST DIE",12,true,ICE);
+    private final JLabel equation=label("",16,true,ICE);
+    private final JLabel questionText=label("",16,true,WHITE);
+    private final JButton[] answerButtons=new JButton[4];
     private final JButton roll=button("Roll Dice",true), next=button("Next",true),
             previous=button("Previous",false), retry=button("Retry",false);
 
@@ -105,7 +113,32 @@ public final class AcademyPanel extends JPanel {
             copy.add(lines[i],line);
         }
         controls.add(copy,BorderLayout.NORTH);
-        controls.add(die,BorderLayout.CENTER);
+        exerciseArea.setOpaque(false);
+        JPanel dice=new JPanel(new BorderLayout(0,4));dice.setOpaque(false);
+        dicePair.setOpaque(false);
+        JPanel stepArea=new JPanel(new BorderLayout());stepArea.setOpaque(false);
+        JLabel stepTitle=label("STEP DIE",12,true,ICE);stepTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        stepArea.add(stepTitle,BorderLayout.NORTH);stepArea.add(die,BorderLayout.CENTER);
+        boostArea.setOpaque(false);
+        boostTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        boostArea.add(boostTitle,BorderLayout.NORTH);boostArea.add(boost,BorderLayout.CENTER);
+        dicePair.add(stepArea);dice.add(dicePair,BorderLayout.CENTER);
+        equation.setHorizontalAlignment(SwingConstants.CENTER);dice.add(equation,BorderLayout.SOUTH);
+        exerciseArea.add(dice,"dice");
+        JPanel questionPanel=new JPanel(new BorderLayout(0,8));questionPanel.setOpaque(false);
+        questionPanel.add(questionText,BorderLayout.NORTH);
+        JPanel answers=new JPanel(new GridLayout(4,1,4,5));answers.setOpaque(false);
+        for(int i=0;i<answerButtons.length;i++) {
+            int option=i;
+            JButton answer=button("",false);
+            answer.setName("academyAnswer"+i);
+            answer.setFont(new Font("Segoe UI",Font.BOLD,13));
+            answer.setBorder(new EmptyBorder(5,6,5,6));
+            answer.addActionListener(e->{if(tutorial.answerQuestion(option))refresh();});
+            answers.add(answer);answerButtons[i]=answer;
+        }
+        questionPanel.add(answers,BorderLayout.CENTER);exerciseArea.add(questionPanel,"question");
+        controls.add(exerciseArea,BorderLayout.CENTER);
         JPanel actions=new JPanel(new GridLayout(2,2,8,8));actions.setOpaque(false);
         roll.setName("academyRoll");next.setName("academyNext");
         previous.setName("academyPrevious");retry.setName("academyRetry");
@@ -130,6 +163,22 @@ public final class AcademyPanel extends JPanel {
     private void refresh() {
         TutorialSnapshot s=tutorial.snapshot();
         board.update(s);die.value=s.stepDie();die.repaint();
+        boost.value=s.boostDie();boost.repaint();
+        if(s.lesson().rings()>0) {
+            if(boostArea.getParent()!=dicePair) dicePair.add(boostArea);
+            boostTitle.setText(s.lesson().rings()==1?"BOOST DIE (1–3)":"BOOST DIE (1–6)");
+        } else dicePair.remove(boostArea);
+        equation.setText(s.boostDie()>0?s.stepDie()+" × ("+s.boostDie()+" − 1) = "+s.rolledSteps():"");
+        if(s.question()!=null) {
+            questionText.setText(wrapped(s.question().text()));
+            for(int i=0;i<4;i++) {
+                answerButtons[i].setText(s.question().options().get(i));answerButtons[i].setEnabled(true);
+            }
+            exerciseCards.show(exerciseArea,"question");
+        } else {
+            for(JButton answer:answerButtons) answer.setEnabled(false);
+            exerciseCards.show(exerciseArea,"dice");
+        }
         progress.setText("EXERCISE "+(s.lessonIndex()+1)+" OF "+s.lessonCount());
         title.setText(wrapped(switch(s.lesson()) {
             case ROLL_DICE -> "Roll the step die";
@@ -142,6 +191,12 @@ public final class AcademyPanel extends JPanel {
             case OTHER_ARROW_CAPTURE -> "Other-colour arrows";
             case DOUBLE_BLOCK -> "Double Block";
             case BLOCK_CHOOSE_ANOTHER -> "Choose a free pawn";
+            case MEDIUM_BOOST -> "Medium: Boost die";
+            case HARD_BOOST -> "Hard: Boost die";
+            case ZERO_BOOST -> "Boost equals one";
+            case QUESTION_EASY -> "Easy question";
+            case QUESTION_MEDIUM -> "Medium question";
+            case QUESTION_HARD -> "Hard question";
         }));
         String prompt=switch(s.action()) {
             case ROLL -> s.consecutiveSixes()>0
@@ -153,6 +208,10 @@ public final class AcademyPanel extends JPanel {
                         case OTHER_ARROW_CAPTURE -> "Blue is standing on a green arrow, not its own colour. Roll the die.";
                         case DOUBLE_BLOCK -> "Two blue pawns share a square. Roll the die to approach their block.";
                         case BLOCK_CHOOSE_ANOTHER -> "One red pawn is blocked, but the other has a clear route. Roll the die.";
+                        case MEDIUM_BOOST -> "Medium uses a step die (1–6) and a Boost die (1–3). Roll both.";
+                        case HARD_BOOST -> "Hard uses a step die (1–6) and a Boost die (1–6). Roll both.";
+                        case ZERO_BOOST -> "Roll both dice to see what happens when Boost is 1.";
+                        case QUESTION_EASY,QUESTION_MEDIUM,QUESTION_HARD -> "Land on the coloured question square. Answer to move forward or backward.";
                         default -> "Press Roll Dice to see what happens in this exercise.";
                     };
             case SELECT_PAWN -> s.outcome()==TutorialSnapshot.Outcome.SELECT_CASTLE_PAWN
@@ -162,7 +221,8 @@ public final class AcademyPanel extends JPanel {
                         :s.lesson()==Enums.TutorialLesson.BLOCK_CHOOSE_ANOTHER
                             ?"Select the highlighted red pawn with a free route. You must use the full roll if possible."
                             :"Click the highlighted red pawn. The golden squares show its route.";
-            case CONTINUE -> "Well done! Select Next to try the next exercise.";
+            case ANSWER_QUESTION -> "Answer to move "+(s.lesson().questionDifficulty().equals("easy")?1:s.lesson().questionDifficulty().equals("medium")?2:3)+" square(s).";
+            case CONTINUE -> "Select Next to try the next exercise.";
             case FINISHED -> "You completed the available practice exercises. Return to Academy Menu or practise again.";
         };
         instruction.setText(wrapped(prompt));
@@ -172,7 +232,7 @@ public final class AcademyPanel extends JPanel {
             case EXTRA_ROLL -> "A 6 earns an extra roll.";
             case MOVE_COMPLETE -> s.lesson()==Enums.TutorialLesson.BLOCK_CHOOSE_ANOTHER
                     ?"You used the full roll instead of stopping at a Double Block. Your turn ends."
-                    :"Pawn moved "+s.stepDie()+" squares. Your turn ends.";
+                    :"Pawn moved "+s.rolledSteps()+" squares. Your turn ends.";
             case THIRD_SIX_CANCELLED -> "The third 6 is cancelled. Your pawn stays where it was, and Blue takes the turn.";
             case CAPTURED -> s.lesson()==Enums.TutorialLesson.OTHER_ARROW_CAPTURE
                     ?"An arrow protects only its own colour. Blue returns to the castle."
@@ -181,6 +241,8 @@ public final class AcademyPanel extends JPanel {
                     ?"Blue is safe on its own arrow. Both pawns remain on the square."
                     :"The star protects both pawns. No capture occurs.";
             case BLOCK_STOP -> "A Double Block cannot be crossed or landed on. With no other move available, Red stops one square before it.";
+            case ZERO_BOOST -> "Boost 1 gives zero movement. No six was rolled, so the turn passes.";
+            case QUESTION_CORRECT,QUESTION_WRONG -> s.eventFeedback();
             default -> "";
         }));
         roll.setEnabled(s.action()==Action.ROLL);

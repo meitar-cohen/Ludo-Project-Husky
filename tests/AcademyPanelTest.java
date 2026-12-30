@@ -133,6 +133,23 @@ public class AcademyPanelTest {
             assertTrue(button(panel,"academyPawn0_1").isEnabled());
             click(panel,"academyPawn0_1");
             click(panel,"academyNext");
+            for(int i=0;i<2;i++) {
+                click(panel,"academyRoll");click(panel,"academyPawn0_0");click(panel,"academyNext");
+            }
+            click(panel,"academyRoll");click(panel,"academyNext");
+            for(int i=0;i<3;i++) {
+                click(panel,"academyRoll");click(panel,"academyPawn0_0");
+                assertFalse(button(panel,"academyNext").isEnabled());
+                assertFalse(button(panel,"academyRoll").isEnabled());
+                panel.setSize(900,560);layout(panel);
+                for(int j=0;j<4;j++){
+                    JButton b=button(panel,"academyAnswer"+j);
+                    assertTrue(b.isEnabled() && b.getWidth()>0 && b.getHeight()>=20);
+                }
+                click(panel,"academyAnswer2");
+                assertFalse(button(panel,"academyAnswer2").isEnabled());
+                click(panel,"academyNext");
+            }
             assertFalse(button(panel,"academyRoll").isEnabled());
             assertFalse(button(panel,"academyNext").isEnabled());
         });

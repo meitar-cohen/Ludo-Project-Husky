@@ -16,7 +16,9 @@ import java.util.function.BiConsumer;
 
 /** Clickable tutorial board; coordinates follow the production inner route. */
 final class AcademyBoardPanel extends JPanel {
-    private final List<Point> route = BoardGeometry.innerPath(0);
+    private List<Point> route = BoardGeometry.innerPath(0);
+    private final List<Point> inner = BoardGeometry.innerPath(0);
+    private int rings;
     private final JButton[][] pawns = new JButton[2][4];
     private TutorialSnapshot state;
     private static final Color[] COLORS = { BoardPanel.GREEN, BoardPanel.YELLOW, BoardPanel.BLUE, BoardPanel.RED };
@@ -41,6 +43,8 @@ final class AcademyBoardPanel extends JPanel {
 
     void update(TutorialSnapshot snapshot) {
         state=snapshot;
+        rings=state.lesson().rings();
+        route=rings==0?inner:BoardGeometry.ringPath(15+2*rings,0);
         for (Pawn pawn:state.pawns()) {
             JButton button=pawns[pawn.player()][pawn.slot()];
             button.setEnabled(state.action()==Action.SELECT_PAWN && pawn.player()==0
@@ -55,9 +59,9 @@ final class AcademyBoardPanel extends JPanel {
     private int side() { return Math.max(1,Math.min(getWidth(),getHeight())-18); }
     private int left() { return (getWidth()-side())/2; }
     private int top() { return (getHeight()-side())/2; }
-    private double cell() { return side()/15.0; }
-    private static int start(int player) { return player==0?39:26; }
-    private static int routeIndex(Pawn pawn) {return Math.floorMod(start(pawn.player())+pawn.step(),52);}
+    private double cell() { return side()/(15.0+2*rings); }
+    private int start(int player) { return (player==0?3:2)*(route.size()/4); }
+    private int routeIndex(Pawn pawn) {return Math.floorMod(start(pawn.player())+pawn.step(),route.size());}
     private List<Pawn> occupants(int index) {
         return state.pawns().stream().filter(p->p.state()==PieceState.BOARD && routeIndex(p)==index).toList();
     }
@@ -69,8 +73,8 @@ final class AcademyBoardPanel extends JPanel {
             double x, y;
             double size=1.02;
             if (pawn.state()==PieceState.CASTLE) {
-                x=(pawn.player()==0?1.8:10.8)+(pawn.slot()%2)*2.4;
-                y=10.8+(pawn.slot()/2)*2.4;
+                x=rings+(pawn.player()==0?1.8:10.8)+(pawn.slot()%2)*2.4;
+                y=rings+10.8+(pawn.slot()/2)*2.4;
                 size=1.45;
             } else {
                 Point p=route.get(routeIndex(pawn));
@@ -96,9 +100,28 @@ final class AcademyBoardPanel extends JPanel {
         g.translate(left(),top());
         g.scale(cell(),cell());
         g.setColor(new Color(9,26,58,220));
-        g.fill(new RoundRectangle2D.Double(-.23,-.23,15.46,15.46,.65,.65));
+        g.fill(new RoundRectangle2D.Double(-.23,-.23,15.46+2*rings,15.46+2*rings,.65,.65));
         g.setColor(new Color(218,235,249));
-        g.fill(new RoundRectangle2D.Double(0,0,15,15,.35,.35));
+        g.fill(new RoundRectangle2D.Double(0,0,15+2*rings,15+2*rings,.35,.35));
+        for(int ring=0;ring<rings;ring++){
+            List<Point> path=BoardGeometry.ringPath(15+2*rings,ring);
+            for(Point p:path) tile(g,p.x,p.y,new Color(237,246,253));
+            for(int k=0;k<4;k++){
+                int start=k*path.size()/4;
+                if(ring==0){
+                    Point p=path.get(start);
+                    tile(g,p.x,p.y,COLORS[k]);symbol(g,p,"#",Color.WHITE);
+                }
+                Point star=path.get((start+11)%path.size());
+                tile(g,star.x,star.y,new Color(251,240,201));paintStar(g,star);
+            }
+            if(ring==0) for(int k=0;k<4;k++){
+                Point arrow=path.get(Math.floorMod(k*path.size()/4-7,path.size()));
+                tile(g,arrow.x,arrow.y,blend(COLORS[k],Color.WHITE,.65));
+                symbol(g,arrow,k==0?"→":k==1?"↓":k==2?"←":"↑",COLORS[k]);
+            }
+        }
+        g.translate(rings,rings);
         int[] xs={0,9,9,0}, ys={0,0,9,9};
         for(int k=0;k<4;k++) {
             Color base=COLORS[k];
@@ -113,7 +136,7 @@ final class AcademyBoardPanel extends JPanel {
                 g.fill(new Ellipse2D.Double(xs[k]+1.15+(j%2)*2.4,ys[k]+1.15+(j/2)*2.4,1.3,1.3));
             }
         }
-        for(Point p:route) tile(g,p.x,p.y,new Color(237,246,253));
+        for(Point p:inner) tile(g,p.x,p.y,new Color(237,246,253));
         for(int i=1;i<=5;i++) {
             tile(g,i,7,blend(COLORS[0],Color.WHITE,.38));
             tile(g,7,i,blend(COLORS[1],Color.WHITE,.38));
@@ -121,13 +144,13 @@ final class AcademyBoardPanel extends JPanel {
             tile(g,7,14-i,blend(COLORS[3],Color.WHITE,.38));
         }
         for(int k=0;k<4;k++) {
-            Point p=route.get(k*13);
-            tile(g,p.x,p.y,COLORS[k]);
-            Point arrow=route.get((k*13+50)%52);
+            Point p=inner.get(k*13);
+            if(rings==0) tile(g,p.x,p.y,COLORS[k]);
+            Point arrow=inner.get((k*13+50)%52);
             tile(g,arrow.x,arrow.y,blend(COLORS[k],Color.WHITE,.65));
             symbol(g,arrow,k==0?"→":k==1?"↓":k==2?"←":"↑",COLORS[k]);
-            symbol(g,p,"#",Color.WHITE);
-            Point star=route.get((k*13+8)%52);
+            if(rings==0) symbol(g,p,"#",Color.WHITE);
+            Point star=inner.get((k*13+8)%52);
             tile(g,star.x,star.y,new Color(251,240,201));
             paintStar(g,star);
         }
@@ -136,11 +159,21 @@ final class AcademyBoardPanel extends JPanel {
         g.setColor(new Color(236,247,255));
         g.setFont(new Font("Segoe UI",Font.BOLD,1).deriveFont(.49f));
         g.drawString("GOAL",6.8f,7.67f);
+        g.translate(-rings,-rings);
+        if(state!=null && state.eventStep()>=0) {
+            Point event=route.get(Math.floorMod(start(0)+state.eventStep(),route.size()));
+            Color questionColor=switch(state.lesson().questionDifficulty()){
+                case "easy"->BoardPanel.Q_EASY;
+                case "medium"->BoardPanel.Q_MEDIUM;
+                default->BoardPanel.Q_HARD;
+            };
+            tile(g,event.x,event.y,questionColor);symbol(g,event,"?",new Color(24,44,69));
+        }
         if(state!=null && state.action()==Action.SELECT_PAWN) {
             Pawn pawn=state.pawns().get(state.eligiblePawn());
-            if(pawn.state()==PieceState.CASTLE) glowTile(g,route.get(39));
+            if(pawn.state()==PieceState.CASTLE) glowTile(g,route.get(start(0)));
             else for(int i=pawn.step()+1;i<=state.destinationStep();i++)
-                glowTile(g,route.get(Math.floorMod(39+i,52)));
+                glowTile(g,route.get(Math.floorMod(start(0)+i,route.size())));
         }
         if(state!=null) for(int index=0;index<route.size();index++) {
             List<Pawn> stack=occupants(index);

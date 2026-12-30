@@ -7,18 +7,23 @@ import java.util.List;
 /** Read-only practice state for the tutorial view. No live Game escapes the controller. */
 public record TutorialSnapshot(TutorialLesson lesson, int lessonIndex, int lessonCount,
         Action action, Outcome outcome, int stepDie, int currentPlayer,
-        int consecutiveSixes, int eligiblePawn, int destinationStep, List<Pawn> pawns) {
+        int consecutiveSixes, int eligiblePawn, int destinationStep, int boostDie,
+        int rolledSteps, int eventStep, PracticeQuestion question, String eventFeedback, List<Pawn> pawns) {
 
     public TutorialSnapshot {
         pawns = List.copyOf(pawns);
     }
 
-    public enum Action { ROLL, SELECT_PAWN, CONTINUE, FINISHED }
+    public enum Action { ROLL, SELECT_PAWN, ANSWER_QUESTION, CONTINUE, FINISHED }
 
     public enum Outcome {
         NONE, NEED_SIX, SELECT_CASTLE_PAWN, SELECT_BOARD_PAWN,
         EXTRA_ROLL, MOVE_COMPLETE, THIRD_SIX_CANCELLED,
-        CAPTURED, PROTECTED, BLOCK_STOP
+        CAPTURED, PROTECTED, BLOCK_STOP, ZERO_BOOST, QUESTION_CORRECT, QUESTION_WRONG
+    }
+
+    public record PracticeQuestion(String text,String difficulty,List<String> options) {
+        public PracticeQuestion { options=List.copyOf(options); }
     }
 
     /** Relative step on the pawn's own path, with CASTLE represented by its state. */

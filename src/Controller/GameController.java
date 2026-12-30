@@ -336,13 +336,7 @@ public class GameController {
         if (ring < 0 || ring > getBoardRings()) {
             throw new IllegalArgumentException("Invalid board ring index");
         }
-        int n = getBoardSize() - 2 * ring;
-        List<Point> path = new ArrayList<>();
-        for (int c = 0; c < n; c++) path.add(new Point(ring + c, ring));
-        for (int r = 1; r < n; r++) path.add(new Point(ring + n - 1, ring + r));
-        for (int c = n - 2; c >= 0; c--) path.add(new Point(ring + c, ring + n - 1));
-        for (int r = n - 2; r >= 1; r--) path.add(new Point(ring, ring + r));
-        return path;
+        return Model.BoardGeometry.ringPath(getBoardSize(),ring);
     }
 
     public List<List<Point>> getBoardSharedRoutes() {

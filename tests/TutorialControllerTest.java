@@ -145,7 +145,10 @@ public class TutorialControllerTest {
         assertTrue(tutorial.next());
         while(tutorial.snapshot().lesson()!=lesson) {
             assertTrue(tutorial.roll());
-            assertTrue(tutorial.selectPawn(0,tutorial.snapshot().eligiblePawn()));
+            if(tutorial.snapshot().action()==Action.SELECT_PAWN)
+                assertTrue(tutorial.selectPawn(0,tutorial.snapshot().eligiblePawn()));
+            if(tutorial.snapshot().action()==Action.ANSWER_QUESTION)
+                assertTrue(tutorial.answerQuestion(0));
             assertTrue(tutorial.next());
         }
         return tutorial;
@@ -225,10 +228,106 @@ public class TutorialControllerTest {
         assertEquals(before,tutorial.snapshot());
     }
 
-    @Test public void completedLastLessonCannotAdvanceTwice() {
-        TutorialController tutorial=advanced(TutorialLesson.BLOCK_CHOOSE_ANOTHER);
+    @Test public void mediumBoostMultipliesStepDieByBoostMinusOne() {
+        TutorialController tutorial=advanced(TutorialLesson.MEDIUM_BOOST);
         assertTrue(tutorial.roll());
-        assertTrue(tutorial.selectPawn(0,1));
+        assertEquals(3,tutorial.snapshot().stepDie());
+        assertEquals(3,tutorial.snapshot().boostDie());
+        assertEquals(6,tutorial.snapshot().rolledSteps());
+        assertEquals(7,tutorial.snapshot().destinationStep());
+        assertTrue(tutorial.selectPawn(0,0));
+        assertEquals(7,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+    }
+
+    @Test public void hardBoostAllowsValuesAboveThree() {
+        TutorialController tutorial=advanced(TutorialLesson.HARD_BOOST);
+        assertTrue(tutorial.roll());
+        assertEquals(5,tutorial.snapshot().boostDie());
+        assertEquals(12,tutorial.snapshot().rolledSteps());
+        assertTrue(tutorial.selectPawn(0,0));
+        assertEquals(13,tutorial.snapshot().pawns().get(0).step());
+    }
+
+    @Test public void boostOnePassesTurnWithoutMoving() {
+        TutorialController tutorial=advanced(TutorialLesson.ZERO_BOOST);
+        assertTrue(tutorial.roll());
+        assertEquals(1,tutorial.snapshot().boostDie());
+        assertEquals(0,tutorial.snapshot().rolledSteps());
+        assertEquals(1,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(1,tutorial.snapshot().currentPlayer());
+        assertEquals(Outcome.ZERO_BOOST,tutorial.snapshot().outcome());
+        assertEquals(Action.CONTINUE,tutorial.snapshot().action());
+    }
+
+    private TutorialController questionLesson(TutorialLesson lesson) {
+        TutorialController tutorial=advanced(lesson);
+        assertNull(tutorial.snapshot().question());
+        assertTrue(tutorial.roll());
+        assertTrue(tutorial.selectPawn(0,0));
+        assertEquals(Action.ANSWER_QUESTION,tutorial.snapshot().action());
+        assertEquals(5,tutorial.snapshot().pawns().get(0).step());
+        assertEquals(lesson.questionDifficulty(),tutorial.snapshot().question().difficulty());
+        return tutorial;
+    }
+
+    private void checkQuestionMovement(TutorialLesson lesson,int rightAnswer,int distance) {
+        TutorialController correct=questionLesson(lesson);
+        assertTrue(correct.answerQuestion(rightAnswer));
+        assertEquals(Outcome.QUESTION_CORRECT,correct.snapshot().outcome());
+        assertEquals(5+distance,correct.snapshot().pawns().get(0).step());
+        assertEquals(1,correct.snapshot().currentPlayer());
+        assertNull(correct.snapshot().question());
+        TutorialController wrong=questionLesson(lesson);
+        assertTrue(wrong.answerQuestion(0));
+        assertEquals(Outcome.QUESTION_WRONG,wrong.snapshot().outcome());
+        assertEquals(5-distance,wrong.snapshot().pawns().get(0).step());
+        assertEquals(1,wrong.snapshot().currentPlayer());
+        assertEquals(Action.CONTINUE,wrong.snapshot().action());
+    }
+
+    @Test public void easyQuestionMovesOneSquareEitherWay() {
+        checkQuestionMovement(TutorialLesson.QUESTION_EASY,2,1);
+    }
+
+    @Test public void mediumQuestionMovesTwoSquaresEitherWay() {
+        checkQuestionMovement(TutorialLesson.QUESTION_MEDIUM,1,2);
+    }
+
+    @Test public void hardQuestionMovesThreeSquaresEitherWay() {
+        checkQuestionMovement(TutorialLesson.QUESTION_HARD,2,3);
+    }
+
+    @Test public void questionRejectsOutOfOrderActionsAndInvalidAnswerIndices() {
+        TutorialController tutorial=advanced(TutorialLesson.QUESTION_EASY);
+        assertFalse(tutorial.answerQuestion(0));
+        assertTrue(tutorial.roll());
+        assertFalse(tutorial.answerQuestion(0));
+        assertTrue(tutorial.selectPawn(0,0));
+        TutorialSnapshot before=tutorial.snapshot();
+        assertFalse(tutorial.next());
+        assertFalse(tutorial.roll());
+        assertFalse(tutorial.selectPawn(0,0));
+        assertFalse(tutorial.answerQuestion(-1));
+        assertFalse(tutorial.answerQuestion(4));
+        assertEquals(before,tutorial.snapshot());
+        assertThrows(UnsupportedOperationException.class,()->before.question().options().clear());
+        assertTrue(tutorial.answerQuestion(2));
+        assertFalse(tutorial.answerQuestion(2));
+    }
+
+    @Test public void questionRetryRestoresBoardAndHidesAnswer() {
+        TutorialController tutorial=questionLesson(TutorialLesson.QUESTION_HARD);
+        assertTrue(tutorial.answerQuestion(2));
+        tutorial.retry();
+        assertEquals(advanced(TutorialLesson.QUESTION_HARD).snapshot(),tutorial.snapshot());
+    }
+
+    @Test public void completedLastLessonCannotAdvanceTwice() {
+        TutorialController tutorial=advanced(TutorialLesson.QUESTION_HARD);
+        assertTrue(tutorial.roll());
+        assertTrue(tutorial.selectPawn(0,0));
+        assertTrue(tutorial.answerQuestion(2));
         assertTrue(tutorial.next());
         assertEquals(Action.FINISHED,tutorial.snapshot().action());
         assertFalse(tutorial.next());
