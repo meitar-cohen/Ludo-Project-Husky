@@ -55,6 +55,14 @@ public class QuickRulesDialogCheck {
                 content.paint(g2);
                 g2.dispose();
 
+                JScrollPane scroll = (JScrollPane) ((BorderLayout) content.getLayout())
+                        .getLayoutComponent(BorderLayout.CENTER);
+                JScrollBar bar = scroll.getVerticalScrollBar();
+                check("ModernScrollBarUI".equals(bar.getUI().getClass().getSimpleName()),
+                        difficulty + ": the scroll bar should look like the one in question management");
+                bar.setValue(bar.getMaximum());
+                check(bar.getValue() > 0, difficulty + ": the rules should scroll to their end");
+
                 String allText = collectLabelText(content);
                 check(allText.contains("Steps = Step Die") && allText.contains("(Boost \u2212 1)"),
                         difficulty + ": Boost formula missing from QuickRulesDialog");
