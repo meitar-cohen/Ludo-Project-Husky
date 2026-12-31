@@ -4,10 +4,12 @@ import java.awt.Window;
 import java.awt.event.WindowEvent;
 
 import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.JTextField;
 import javax.swing.JPasswordField;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import Controller.QuestionController;
 import Model.AdminCredentials;
@@ -77,7 +79,31 @@ public final class AdminNavigationCheck {
         }
     }
 
+    /** Opens one page in a program of its own and closes its window with X. Only the end of the program gives exit code 0. */
+    private static void closeWithX(String page) throws Exception {
+        JFrame window = page.equals("login") ? new AdminLoginScreen() : new QuestionManagementScreen();
+        onScreen(() -> window.setVisible(true));
+        SwingUtilities.invokeLater(() -> window.dispatchEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSING)));
+        Thread.sleep(5000);
+        Runtime.getRuntime().halt(3);
+    }
+
+    private static void checkXClosesProgram(String page) throws Exception {
+        Process program = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("java.class.path"), "AdminNavigationCheck", page).inheritIO().start();
+        boolean ended = program.waitFor(30, TimeUnit.SECONDS);
+        if (!ended) program.destroyForcibly();
+        check(ended && program.exitValue() == 0, "Window X did not close the program: " + page);
+        System.out.println("PASS - window X closes the program: " + page);
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length > 0) {
+            closeWithX(args[0]);
+            return;
+        }
+        checkXClosesProgram("login");
+        checkXClosesProgram("management");
         Path dir = Files.createTempDirectory("ludo-admin-nav-");
         Path file = dir.resolve("admin-auth.properties");
         AdminCredentials store = new AdminCredentials(file);
@@ -116,13 +142,8 @@ public final class AdminNavigationCheck {
             await(() -> visibleWindow(AdminLoginScreen.class) != null && !returned.isDisplayable(),
                     "Second login did not open");
             AdminLoginScreen second = visibleWindow(AdminLoginScreen.class);
-            onScreen(() -> second.dispatchEvent(new WindowEvent(second,
-                    WindowEvent.WINDOW_CLOSING)));
-            await(() -> visibleWindow(MainMenuScreen.class) != null && !second.isDisplayable(),
-                    "Window X did not return to main menu");
-            System.out.println("PASS - closing login returns to main menu");
             onScreen(() -> {
-                visibleWindow(MainMenuScreen.class).dispose();
+                second.dispose();
                 AdminLoginScreen testLogin = new AdminLoginScreen(new QuestionController(store));
                 testLogin.setVisible(true);
                 JTextField username = field(testLogin.getContentPane(), JTextField.class);

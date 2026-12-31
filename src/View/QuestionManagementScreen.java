@@ -33,7 +33,6 @@ import javax.swing.text.StyledDocument;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
-import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
@@ -83,13 +82,8 @@ public final class QuestionManagementScreen extends JFrame {
         this.controller = controller;
         setTitle("Ludo - Question Management");
         MainMenuScreen.applyAppIcon(this);
-        // גם לחיצה על X מחזירה לתפריט הראשי ולא משאירה חלון ריק.
-        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override public void windowClosing(java.awt.event.WindowEvent e) {
-                returnToMainMenu();
-            }
-        });
+        // X סוגר את התוכנית כמו בשאר המסכים. כל שינוי בשאלות כבר נשמר ברגע שבוצע.
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         model = new DefaultTableModel(
                 new Object[]{"ID", "QUESTION", "DIFFICULTY", "CORRECT", "PATTERN"}, 0) {

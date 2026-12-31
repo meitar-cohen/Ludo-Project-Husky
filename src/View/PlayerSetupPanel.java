@@ -167,6 +167,7 @@ public class PlayerSetupPanel extends LudoBoardPanel {
         errorLabel.setForeground(Color.WHITE);
         errorLabel.setText("Success! Loading game...");
         frame.setTitle("Ludo - Game");
+        RoomSound.fadeOut();                // the game has its own sounds
         frame.setMinimumSize(null);         // the game has a size of its own
         WorldTheme world = theme == null ? Themes.defaultTheme() : theme;
         boolean threeDimensional = threeD;

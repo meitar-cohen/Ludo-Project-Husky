@@ -8,6 +8,7 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
@@ -48,12 +49,34 @@ final class RoomMoviePanel extends JPanel {
     private static final int PICTURES_AHEAD = 12, LID_SCALE = 4;
     private static final long SKIP_AFTER_NANOS = 500_000_000L;
     private static final double SIGN_GROWTH = 0.12, SIGN_BRIGHTNESS = 0.40, LIGHT_SECONDS = 0.15;
+    static final Rectangle SOUND_BUTTON = new Rectangle(1138, 33, 49, 49);
+    private static final Rectangle SOUND_PICTURE = new Rectangle(1132, 27, 61, 61);
+    private static final double REST_SECONDS = 0.25, WAG_SECONDS = 2 * RoomSound.TUNE_BEAT, WAG_START = 0.34;
+    private static final double LATE_STEP_SECONDS = 0.2;
+    private static final int REST_MILLIS = 16;
+    /** The first pictures of two ways are the same: long on the same side of the room, and short on different sides. */
+    private static final int SAME_LEFT = 40, SAME_RIGHT = 56, SAME_ON_SOFA = 18;
+    private static final double HURRY = 2.5, TURN_SECONDS = 0.13;
     private static final Color SIGN_GLOW = new Color(255, 232, 165, 22);
 
     private final transient BufferedImage room = RoomClip.picture("room.jpg");
     private final Timer timer = new Timer(8, e -> step());
     private final Timer lightTimer = new Timer(8, e -> stepLights());
     private long lightClock;
+    private final Timer restTimer = new Timer(REST_MILLIS, e -> stepRest());
+    private transient BufferedImage[] tail;         // null - the bear does not wag his tail in this panel
+    private transient RoomClip tailClip;
+    private int tailShown;
+    private double rest = 1;                        // 1 - he sits on the sofa, 0 - he is on his way
+    private double[] steps = {};
+    private int nextStep;
+    private HomeDestination place;
+    private transient Runnable nextWay;             // where he goes in the middle of the way back
+    private int turnAt, firstPicture;
+    private long lastTick;
+    private transient BufferedImage partBefore;
+    private int leftBefore, topBefore;
+    private double turned;                          // 0 - the picture before the turn, 1 - the new way
     private transient BufferedImage part;
     private int partLeft, partTop;
     private transient BufferedImage page;
@@ -98,12 +121,46 @@ final class RoomMoviePanel extends JPanel {
      * Shows the way to a place, then the next page, and calls {@code then}.
      * The page is made only when the eyes of the bear are closed, so the way starts right after the click.
      *
+     * On the way back he does not jump to the sofa: he hurries, turns on the way, and goes to the new place.
+     *
      * @param nextPage makes the next page and gives its picture; {@code null} when no page comes next
      */
     void play(HomeDestination destination, Supplier<BufferedImage> nextPage, Runnable then) {
+        if (isGoingBack()) {
+            turnAt = samePictures(place, destination);
+            nextWay = () -> playFrom(turnAt, destination, nextPage, then);
+        } else {
+            playFrom(0, destination, nextPage, then);
+        }
+    }
+
+    private int samePictures(HomeDestination from, HomeDestination to) {
+        if (from == to) return lastPicture();
+        if (from == HomeDestination.LUDO_BOARD || to == HomeDestination.LUDO_BOARD) return 0;
+        if (isOnLeft(from) != isOnLeft(to)) return SAME_ON_SOFA;
+        return isOnLeft(from) ? SAME_LEFT : SAME_RIGHT;
+    }
+
+    private static boolean isOnLeft(HomeDestination destination) {
+        return destination == HomeDestination.TV || destination == HomeDestination.TROPHIES;
+    }
+
+    /** The two pictures at the turn are nearly the same, and one goes softly into the other. */
+    private void turn() {
+        turnAt = Math.min(turnAt, pictureAt(shown));
+        BufferedImage before = part;
+        leftBefore = partLeft;
+        topBefore = partTop;
+        nextWay.run();
+        partBefore = before;
+        turned = 0;
+    }
+
+    private void playFrom(int picture, HomeDestination destination, Supplier<BufferedImage> nextPage, Runnable then) {
         stop();
         page = null;
         pageMaker = nextPage;
+        firstPicture = picture;
         begin(destination, then, false);
         if (isPlaying() && fading) makePage();
     }
@@ -113,6 +170,7 @@ final class RoomMoviePanel extends JPanel {
         stop();
         page = lastPage;
         pageMaker = null;
+        firstPicture = 0;
         begin(destination, null, true);
     }
 
@@ -130,6 +188,9 @@ final class RoomMoviePanel extends JPanel {
         backwards = back;
         fading = destination == HomeDestination.LUDO_BOARD;
         pageShown = back ? 1 : 0;
+        for (Component sign : getComponents()) {        // on the way to a place the signs do not answer
+            sign.setCursor(back || room == null ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+        }
         try {
             clip = room == null ? null : RoomClip.load(destination);
         } catch (IOException e) {
@@ -139,8 +200,13 @@ final class RoomMoviePanel extends JPanel {
             finish();
             return;
         }
-        shown = -1;
+        shown = firstPicture - 1;
+        lastTick = 0;
         started = 0;
+        place = destination;
+        steps = RoomSound.stepTimes(destination, back);
+        nextStep = 0;
+        if (back) rest = 0;
         ahead = new ArrayBlockingQueue<>(PICTURES_AHEAD);
         readers = Executors.newFixedThreadPool(3, RoomMoviePanel::daemon);
         readAhead();
@@ -174,7 +240,7 @@ final class RoomMoviePanel extends JPanel {
     /** Jumps to the end of the way that is shown now. */
     void finish() {
         makePage();
-        Runnable then = atEnd;
+        Runnable then = atEnd, way = nextWay;
         stop();
         if (backwards || page == null) {
             page = null;
@@ -188,15 +254,19 @@ final class RoomMoviePanel extends JPanel {
         }
         repaint();
         if (then != null) then.run();
+        if (way != null) {
+            turnAt = 0;
+            way.run();
+        }
     }
 
-    /** The player does not want to wait. The second click of a double click is not such a request. */
+    /** The player does not want to wait: Escape on every way, and a click only on the way back. */
     void skip() {
         if (isPlaying() && started != 0 && System.nanoTime() - started > SKIP_AFTER_NANOS) finish();
     }
 
     @Override protected void processMouseEvent(MouseEvent event) {
-        if (event.getID() == MouseEvent.MOUSE_PRESSED) skip();
+        if (event.getID() == MouseEvent.MOUSE_PRESSED && isGoingBack()) skip();
         super.processMouseEvent(event);
     }
 
@@ -207,6 +277,8 @@ final class RoomMoviePanel extends JPanel {
         ahead = null;
         clip = null;
         atEnd = null;
+        nextWay = null;
+        partBefore = null;
     }
 
     /** One tick of the clock: the pictures keep to the real time, also when the computer is slow. */
@@ -218,14 +290,26 @@ final class RoomMoviePanel extends JPanel {
             }
             started = System.nanoTime();
         }
-        double seconds = (System.nanoTime() - started) / 1e9;
+        long now = System.nanoTime();
+        if (nextWay != null && lastTick != 0) started -= (long) ((now - lastTick) * (HURRY - 1));
+        lastTick = now;
+        double seconds = (now - started) / 1e9 + firstPicture / (double) clip.picturesPerSecond();
         double way = lastPicture() / (double) clip.picturesPerSecond();
         double pageSeconds = page == null ? 0 : fading ? FADE_SECONDS : BLINK_SECONDS;
         if (backwards) {
             pageShown = page == null ? 0 : 1 - seconds / pageSeconds;
             showPicturesUntil(seconds - (fading ? 0 : pageSeconds));
+            hearStepsUntil(seconds - pageSeconds, way);
+            if (nextWay != null && pageShown <= 0 && shown >= 0 && pictureAt(shown) <= turnAt) {
+                turn();
+                return;
+            }
         } else {
             showPicturesUntil(seconds);
+            hearStepsUntil(seconds, way);
+            turned = (now - started) / 1e9 / TURN_SECONDS;
+            if (turned >= 1) partBefore = null;
+            rest = Math.max(0, Math.min(rest, 1 - seconds / REST_SECONDS));
             if (shown >= lastPicture() && pageMaker != null) {
                 makePage();
                 return;
@@ -237,6 +321,17 @@ final class RoomMoviePanel extends JPanel {
         repaint();
         Toolkit.getDefaultToolkit().sync();
         if (shown >= lastPicture() && (backwards ? pageShown == 0 : page == null || pageShown == 1)) finish();
+    }
+
+    /** On the way back the pictures go backwards, so the last step comes first. */
+    private void hearStepsUntil(double seconds, double way) {
+        while (nextStep < steps.length) {
+            int number = backwards ? steps.length - 1 - nextStep : nextStep;
+            double late = seconds + RoomSound.DELAY - (backwards ? way - steps[number] : steps[number]);
+            if (late < 0) return;
+            if (late < LATE_STEP_SECONDS) RoomSound.step(place, number);
+            nextStep++;
+        }
     }
 
     private void showPicturesUntil(double seconds) {
@@ -268,11 +363,75 @@ final class RoomMoviePanel extends JPanel {
             r.scale(area.width / (double) ROOM_WIDTH, area.height / (double) ROOM_HEIGHT);
             r.drawImage(room, 0, 0, null);
             if (part != null) r.drawImage(part, partLeft, partTop, null);
+            if (partBefore != null) paintBeforeTurn(r);
+            if (tail != null && rest > 0) paintRest(r);
             if (!isPlaying() && page == null) paintLights(r);
             r.dispose();
         }
         if (page != null && pageShown > 0) paintPage(g);
         g.dispose();
+    }
+
+    // ------------------------------------------------------------------
+    // As long as the bear sits on the sofa he wags his tail to the tune, and the sound button is seen
+    // ------------------------------------------------------------------
+
+    /** From now on the bear wags his tail whenever he sits. Without the pictures of the tail he sits still. */
+    void wagTail() {
+        try {
+            tailClip = RoomClip.load("tail.clip");
+            BufferedImage[] pictures = new BufferedImage[tailClip.length()];
+            for (int i = 0; i < pictures.length; i++) pictures[i] = tailClip.part(i);
+            tail = pictures;
+        } catch (IOException e) {
+            tail = new BufferedImage[0];
+        }
+        restTimer.start();
+    }
+
+    @Override public void removeNotify() {
+        restTimer.stop();
+        super.removeNotify();
+    }
+
+    private void stepRest() {
+        if (isPlaying() || page != null || !isShowing()) return;
+        if (rest < 1) {
+            rest = Math.min(1, rest + REST_MILLIS / 1000.0 / REST_SECONDS);
+            repaint();
+        }
+        if (tail.length == 0) return;
+        double seconds = RoomSound.isPlaying() ? RoomSound.seconds() : System.nanoTime() / 1e9;
+        double wag = seconds / WAG_SECONDS + WAG_START;
+        int now = (int) ((wag - Math.floor(wag)) * tail.length);
+        if (now == tailShown) return;
+        repaintRoom(tailPlace(tailShown).union(tailPlace(now)));
+        tailShown = now;
+    }
+
+    private Rectangle tailPlace(int index) {
+        return new Rectangle(tailClip.left(index), tailClip.top(index), tail[index].getWidth(), tail[index].getHeight());
+    }
+
+    /** Paints again only one part of the room picture. */
+    private void repaintRoom(Rectangle part) {
+        Rectangle area = area(this);
+        double sx = area.width / (double) ROOM_WIDTH, sy = area.height / (double) ROOM_HEIGHT;
+        repaint(area.x + (int) (part.x * sx) - 1, area.y + (int) (part.y * sy) - 1,
+                (int) (part.width * sx) + 3, (int) (part.height * sy) + 3);
+    }
+
+    private void paintRest(Graphics2D r) {
+        Graphics2D g = (Graphics2D) r.create();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) rest));
+        if (tail.length > 0) g.drawImage(tail[tailShown], tailClip.left(tailShown), tailClip.top(tailShown), null);
+        paintSoundButton(g);
+        g.dispose();
+    }
+
+    private static void paintSoundButton(Graphics2D g) {
+        g.drawImage(RoomClip.picture(GameSound.isMuted() ? "sound_off.png" : "sound_on.png"),
+                SOUND_PICTURE.x, SOUND_PICTURE.y, null);
     }
 
     // ------------------------------------------------------------------
@@ -351,9 +510,18 @@ final class RoomMoviePanel extends JPanel {
         g.fill(sign);
         g.setComposite(AlphaComposite.SrcIn);
         g.drawImage(room, 0, 0, null);
+        g.setComposite(AlphaComposite.SrcAtop);
+        paintSoundButton(g);
         g.dispose();
         return new RescaleOp(new float[]{brightness, brightness, brightness, 1}, new float[4], null)
                 .filter(picture, null);
+    }
+
+    private void paintBeforeTurn(Graphics2D r) {
+        Graphics2D g = (Graphics2D) r.create();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (1 - turned)));
+        g.drawImage(partBefore, leftBefore, topBefore, null);
+        g.dispose();
     }
 
     private void paintPage(Graphics2D g) {
