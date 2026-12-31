@@ -101,6 +101,7 @@ final class RoomSound {
     }
 
     private static void run() {
+        boolean failed = false;
         try {
             load();
             SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT);
@@ -116,12 +117,12 @@ final class RoomSound {
                 }
             }
         } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException e) {
+            failed = true;
             NEW_STEPS.clear();          // this computer has no sound now; the next page tries again
-            wanted = 0;
         } finally {
             player = null;
         }
-        if (wanted > 0 || !NEW_STEPS.isEmpty()) start();        // somebody asked for sound just before the end
+        if (!failed && (wanted > 0 || !NEW_STEPS.isEmpty())) start();        // somebody asked for sound just before the end
     }
 
     private static void load() throws IOException, UnsupportedAudioFileException {
