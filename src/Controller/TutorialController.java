@@ -5,7 +5,6 @@ import Enums.Stage;
 import Enums.SquareType;
 import Enums.SurpriseEventType;
 import Model.SurprisePlan;
-import Model.BoardGeometry;
 import Model.Square;
 import Model.Question;
 import Model.QuestionBank;
@@ -17,14 +16,14 @@ import Enums.TutorialLesson;
 import Model.Game;
 import Model.Piece;
 import Model.Player;
-import Model.TutorialSnapshot;
-import Model.TutorialSnapshot.Action;
-import Model.TutorialSnapshot.Outcome;
-import Model.TutorialSnapshot.Pawn;
-import Model.TutorialSnapshot.Cell;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import Controller.TutorialSnapshot.Action;
+import Controller.TutorialSnapshot.Cell;
+import Controller.TutorialSnapshot.Outcome;
+import Controller.TutorialSnapshot.Pawn;
 
 /**
  * Guides scripted, hands-on practice using the production turn and movement rules.

@@ -1,10 +1,11 @@
 import Controller.TutorialController;
+import Controller.TutorialSnapshot;
+import Controller.TutorialSnapshot.Action;
+import Controller.TutorialSnapshot.Outcome;
 import Enums.PieceState;
 import Enums.SurpriseEventType;
 import Enums.TutorialLesson;
-import Model.TutorialSnapshot;
-import Model.TutorialSnapshot.Action;
-import Model.TutorialSnapshot.Outcome;
+
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -498,11 +499,11 @@ public class TutorialControllerTest {
         assertEquals(4,s.rolledSteps());
         assertEquals(2,s.destinationStep());
         assertEquals(5,s.movePreview().size());
-        assertEquals(cell(Model.BoardGeometry.innerPath(1).get(40)),s.movePreview().get(4));
+        assertEquals(cell(Controller.BoardGeometry.innerPath(1).get(40)),s.movePreview().get(4));
         assertTrue(tutorial.selectPawn(0,0));
         assertEquals(Outcome.ARROW_CROSSED,tutorial.snapshot().outcome());
         assertEquals(2,tutorial.snapshot().pawns().get(0).step());
-        assertEquals(cell(Model.BoardGeometry.innerPath(1).get(40)),tutorial.snapshot().pawns().get(0).cell());
+        assertEquals(cell(Controller.BoardGeometry.innerPath(1).get(40)),tutorial.snapshot().pawns().get(0).cell());
         assertEquals(1,tutorial.snapshot().currentPlayer());
     }
 
@@ -513,7 +514,7 @@ public class TutorialControllerTest {
         var s=tutorial.snapshot();
         assertEquals(Outcome.ARROW_CROSSED,s.outcome());
         assertEquals(2,s.pawns().get(0).step());
-        assertEquals(cell(Model.BoardGeometry.ringPath(19,1).get(44)),s.pawns().get(0).cell());
+        assertEquals(cell(Controller.BoardGeometry.ringPath(19,1).get(44)),s.pawns().get(0).cell());
     }
 
     @Test public void hardMiddleArrowEntersInnerRoute(){
@@ -524,7 +525,7 @@ public class TutorialControllerTest {
         var s=tutorial.snapshot();
         assertEquals(Outcome.ARROW_CROSSED,s.outcome());
         assertEquals(2,s.pawns().get(0).step());
-        assertEquals(cell(Model.BoardGeometry.innerPath(2).get(40)),s.pawns().get(0).cell());
+        assertEquals(cell(Controller.BoardGeometry.innerPath(2).get(40)),s.pawns().get(0).cell());
     }
 
     @Test public void innerRouteEntersPrivateHomePath(){

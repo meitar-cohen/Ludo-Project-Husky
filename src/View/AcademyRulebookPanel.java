@@ -2,10 +2,12 @@ package View;
 
 import Enums.SquareType;
 import Enums.SurpriseEventType;
-import Model.BoardGeometry;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+
+import Controller.BoardGeometry;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 

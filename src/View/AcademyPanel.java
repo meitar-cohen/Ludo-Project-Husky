@@ -1,8 +1,9 @@
 package View;
 
 import Controller.TutorialController;
-import Model.TutorialSnapshot;
-import Model.TutorialSnapshot.Action;
+import Controller.TutorialSnapshot;
+import Controller.TutorialSnapshot.Action;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;

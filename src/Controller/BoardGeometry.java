@@ -1,4 +1,4 @@
-package Model;
+package Controller;
 
 import java.awt.Point;
 import java.util.ArrayList;

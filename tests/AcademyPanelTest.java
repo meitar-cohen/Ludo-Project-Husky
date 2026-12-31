@@ -1,6 +1,7 @@
-import Model.BoardGeometry;
 import View.AcademyPanel;
 import org.junit.Test;
+
+import Controller.BoardGeometry;
 
 import javax.swing.*;
 import java.awt.*;

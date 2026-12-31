@@ -1,4 +1,4 @@
-package Model;
+package Controller;
 
 import Enums.PieceState;
 import Enums.SurpriseEventType;

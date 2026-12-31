@@ -336,7 +336,7 @@ public class GameController {
         if (ring < 0 || ring > getBoardRings()) {
             throw new IllegalArgumentException("Invalid board ring index");
         }
-        return Model.BoardGeometry.ringPath(getBoardSize(),ring);
+        return Controller.BoardGeometry.ringPath(getBoardSize(),ring);
     }
 
     public List<List<Point>> getBoardSharedRoutes() {
@@ -751,7 +751,7 @@ public class GameController {
     }
 
     private List<Point> createInnerBoardPath() {
-        return Model.BoardGeometry.innerPath(getBoardRings());
+        return Controller.BoardGeometry.innerPath(getBoardRings());
     }
 
     public void addSpecialSquare(Point position, SquareType type, Color color, int direction) {

@@ -1,14 +1,16 @@
 package View;
 
-import Model.BoardGeometry;
-import Model.TutorialSnapshot;
-import Model.TutorialSnapshot.Action;
-import Model.TutorialSnapshot.Pawn;
-import Model.TutorialSnapshot.Cell;
 import Enums.PieceState;
 
 import javax.swing.JButton;
 import javax.swing.JPanel;
+
+import Controller.BoardGeometry;
+import Controller.TutorialSnapshot;
+import Controller.TutorialSnapshot.Action;
+import Controller.TutorialSnapshot.Cell;
+import Controller.TutorialSnapshot.Pawn;
+
 import java.awt.*;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
