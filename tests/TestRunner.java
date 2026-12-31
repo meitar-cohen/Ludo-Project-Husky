@@ -50,6 +50,11 @@ public final class TestRunner {
         "HomePathUIFullAcceptanceCheck",
         "HomePathViewCheck",
         "HomePathZeroRollCheck",
+        "HomeScreenCheck",
+        "HomeScreenCheck pages",
+        "HomeScreenCheck sound",
+        "HomeScreenCheck turn",
+        "HomeScreenCheck simple",
         "InnerPathArrowCheck",
         "Iteration1IntegrationCheck",
         "Iteration1UiRegressionCheck",
@@ -99,6 +104,10 @@ public final class TestRunner {
         "GameControllerQuestionCheck ui"
     };
 
+    // These checks get the pictures of the igloo; all the others work with the simple menu.
+    private static final List<String> CHECKS_IN_IGLOO = List.of("HomeScreenCheck", "HomeScreenCheck pages",
+            "HomeScreenCheck sound", "HomeScreenCheck turn", "AdminNavigationCheck");
+
     private TestRunner() { }
 
     public static void main(String[] args) throws Exception {
@@ -127,6 +136,9 @@ public final class TestRunner {
                     if (Files.isRegularFile(sourceResource)) {
                         Files.copy(sourceResource, isolated.resolve("resources").resolve(resource));
                     }
+                }
+                if (CHECKS_IN_IGLOO.contains(check)) {
+                    copyTree(project.resolve("resources/igloo"), isolated.resolve("resources/igloo"));
                 }
                 Path home = Files.createDirectory(isolated.resolve("home"));
                 String javaExecutable = Path.of(System.getProperty("java.home"), "bin",

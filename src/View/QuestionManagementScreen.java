@@ -33,13 +33,13 @@ import javax.swing.text.StyledDocument;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
-import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import Controller.QuestionController;
 import Controller.QuestionManagementController;
+import Enums.HomeDestination;
 import static Controller.QuestionController.*;
 
 /** ממשק ניהול שאלות - עובד מול ה-Controller ושומר שינויים לקובץ CSV. */
@@ -82,16 +82,8 @@ public final class QuestionManagementScreen extends JFrame {
         this.controller = controller;
         setTitle("Ludo - Question Management");
         MainMenuScreen.applyAppIcon(this);
-        // גם לחיצה על X מחזירה לתפריט הראשי ולא משאירה חלון ריק.
-        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override public void windowClosing(java.awt.event.WindowEvent e) {
-                returnToMainMenu();
-            }
-        });
-        setMinimumSize(new Dimension(950, 660));
-        setSize(1130, 790);
-        setLocationRelativeTo(null);
+        // X סוגר את התוכנית כמו בשאר המסכים. כל שינוי בשאלות כבר נשמר ברגע שבוצע.
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         model = new DefaultTableModel(
                 new Object[]{"ID", "QUESTION", "DIFFICULTY", "CORRECT", "PATTERN"}, 0) {
@@ -119,16 +111,17 @@ public final class QuestionManagementScreen extends JFrame {
                 g.dispose();
             }
         };
-        background.setBorder(new EmptyBorder(18, 18, 18, 18));
+        background.setBorder(new EmptyBorder(12, 14, 12, 14));
 
         RoundedSurface card = new RoundedSurface(Color.WHITE, 28);
-        card.setLayout(new BorderLayout(0, 17));
-        card.setBorder(new EmptyBorder(24, 30, 23, 30));
+        card.setLayout(new BorderLayout(0, 11));
+        card.setBorder(new EmptyBorder(14, 28, 12, 28));
         card.add(createHeader(), BorderLayout.NORTH);
         card.add(createMiddle(), BorderLayout.CENTER);
         card.add(createFooter(), BorderLayout.SOUTH);
         background.add(card, BorderLayout.CENTER);
-        setContentPane(background);
+        setContentPane(new ComputerFramePanel(background));
+        MainMenuScreen.fitToRoom(this);
 
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) updatePreview();
@@ -229,7 +222,7 @@ public final class QuestionManagementScreen extends JFrame {
         RoundedSurface previewCard = new RoundedSurface(LIGHT, 18);
         previewCard.setLayout(new BorderLayout(0, 9));
         previewCard.setBorder(new EmptyBorder(15, 19, 16, 19));
-        previewCard.setPreferredSize(new Dimension(980, 192));
+        previewCard.setPreferredSize(new Dimension(980, 116));
         previewCard.add(label("QUESTION & ANSWER PREVIEW", 12, Font.BOLD, BLUE),
                 BorderLayout.NORTH);
         preview.setFont(new Font("Segoe UI", Font.PLAIN, 13));
@@ -262,8 +255,7 @@ public final class QuestionManagementScreen extends JFrame {
     }
 
     private void returnToMainMenu() {
-        new MainMenuScreen().setVisible(true);
-        dispose();
+        MainMenuScreen.returnFrom(this, HomeDestination.COMPUTER);
     }
 
     private void configureTable() {
