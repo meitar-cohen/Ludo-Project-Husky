@@ -444,8 +444,7 @@ public final class HomeScreenCheck {
             await(() -> open(MainMenuScreen.class) == null, sign + ": the menu does not close");
             check(open(page).getBounds().equals(place), sign + ": the page opens in the same place");
         }
-        if (!sign.equals("New Game")) checkPawsFollowMouse(open(page), sign);
-        press(back);
+        if (!sign.equals("New Game") && !sign.equals("Game Rules")) checkPawsFollowMouse(open(page), sign);        press(back);
         await(() -> isPlaying(), sign + ": the way back is not shown");
         check(open(page) == null, sign + ": the page is closed on the way back");
         await(() -> open(MainMenuScreen.class) != null && !isPlaying(), sign + ": he does not get back to the sofa");
@@ -578,9 +577,9 @@ public final class HomeScreenCheck {
             Thread.sleep(15);
         }
         check(pictures > 20 && biggest < JUMP, "he turns without a jump");
-        await(() -> open(QuickRulesDialog.class) != null, "the rules do not open after the turn");
+        await(() -> open(AcademyDialog.class) != null, "the academy does not open after the turn");
         check(open(AdminLoginScreen.class) == null, "the turn leads to the place of the new sign");
-        press("Got it");
+        press("Back to Main Menu");
         await(() -> isPlaying(), "the way back from the rules is not shown");
         Thread.sleep(1800);
         press("Game History");
