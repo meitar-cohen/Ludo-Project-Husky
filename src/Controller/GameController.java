@@ -336,13 +336,7 @@ public class GameController {
         if (ring < 0 || ring > getBoardRings()) {
             throw new IllegalArgumentException("Invalid board ring index");
         }
-        int n = getBoardSize() - 2 * ring;
-        List<Point> path = new ArrayList<>();
-        for (int c = 0; c < n; c++) path.add(new Point(ring + c, ring));
-        for (int r = 1; r < n; r++) path.add(new Point(ring + n - 1, ring + r));
-        for (int c = n - 2; c >= 0; c--) path.add(new Point(ring + c, ring + n - 1));
-        for (int r = n - 2; r >= 1; r--) path.add(new Point(ring, ring + r));
-        return path;
+        return Model.BoardGeometry.ringPath(getBoardSize(),ring);
     }
 
     public List<List<Point>> getBoardSharedRoutes() {
@@ -433,21 +427,7 @@ public class GameController {
     }
 
     private static int blockOwner(Point[][] positions, Point square) {
-        if (square == null) {
-            return -1;
-        }
-        for (int player = 0; player < positions.length; player++) {
-            int count = 0;
-            for (Point position : positions[player]) {
-                if (square.equals(position)) {
-                    count++;
-                }
-            }
-            if (count >= 2) {
-                return player;
-            }
-        }
-        return -1;
+        return BoardCollisionRules.blockOwner(positions, square);
     }
 
     public boolean isDoubleBlock(Point position) {
@@ -485,19 +465,8 @@ public class GameController {
                 || fromStep == toStep) {
             return toStep;
         }
-        int direction = toStep > fromStep ? 1 : -1;
-        Point[][] positions = allBoardPositions();
-        for (int step = fromStep + direction; step != toStep + direction; step += direction) {
-            Point square = squareAtStep(playerIndex, piece, step);
-            if (square == null) {
-                break; // the private home path cannot hold a block
-            }
-            int owner = blockOwner(positions, square);
-            if (owner >= 0 && owner != playerIndex) {
-                return step - direction;
-            }
-        }
-        return toStep;
+        return BoardCollisionRules.lastFreeStep(allBoardPositions(), playerIndex, fromStep, toStep,
+                step -> squareAtStep(playerIndex, piece, step));
     }
 
     /** The owner of the block that stops the move, or -1 (used for the message to the player). */
@@ -656,17 +625,9 @@ public class GameController {
      */
     public boolean isProtectedSquareForPlayer(Point position, int playerIndex) {
         SquareType type = getSpecialSquareType(position);
-        if (type == SquareType.STAR
-                || type == SquareType.START
-                || type == SquareType.SURPRISE) {
-            return true;
-        }
-        if (type == SquareType.ARROW) {
-            int arrowCorner = arrowOwnerCorner(position);
-            int playerCorner = cornerOf(game.getPlayer(playerIndex).getColor());
-            return arrowCorner >= 0 && arrowCorner == playerCorner;
-        }
-        return false;
+        int arrowCorner = type == SquareType.ARROW ? arrowOwnerCorner(position) : -1;
+        return BoardCollisionRules.protectedFor(type, arrowCorner,
+                cornerOf(game.getPlayer(playerIndex).getColor()));
     }
 
     private int arrowOwnerCorner(Point position) {
@@ -705,16 +666,12 @@ public class GameController {
             if (player == movingPlayer || isProtectedSquareForPlayer(position, player)) {
                 continue;
             }
-            int found = -1;
-            int count = 0;
+            Point[] opponentPositions = new Point[PIECES_PER_PLAYER];
             for (int piece = 0; piece < PIECES_PER_PLAYER; piece++) {
-                if (position.equals(getPieceBoardPosition(player, piece))) {
-                    found = piece;
-                    count++;
-                }
+                opponentPositions[piece] = getPieceBoardPosition(player, piece);
             }
-            // two pieces of one player on a square are a block, not a single piece
-            if (count == 1 && runCommand(new CaptureCommand(game, pieces, player, found))) {
+            int found = BoardCollisionRules.singlePawnAt(opponentPositions, position);
+            if (found >= 0 && runCommand(new CaptureCommand(game, pieces, player, found))) {
                 // "capture" event: {attacker player, attacker piece, victim player, victim piece, square x, square y}
                 stateObservers.firePropertyChange(CAPTURE_EVENT, null,
                         new int[]{movingPlayer, movingPiece, player, found, position.x, position.y});
@@ -794,24 +751,7 @@ public class GameController {
     }
 
     private List<Point> createInnerBoardPath() {
-        List<Point> path = new ArrayList<>();
-        for (int c = 1; c <= 5; c++) path.add(getInnerBoardPoint(c, 6));
-        for (int r = 5; r >= 0; r--) path.add(getInnerBoardPoint(6, r));
-        path.add(getInnerBoardPoint(7, 0));
-        path.add(getInnerBoardPoint(8, 0));
-        for (int r = 1; r <= 5; r++) path.add(getInnerBoardPoint(8, r));
-        for (int c = 9; c <= 14; c++) path.add(getInnerBoardPoint(c, 6));
-        path.add(getInnerBoardPoint(14, 7));
-        path.add(getInnerBoardPoint(14, 8));
-        for (int c = 13; c >= 9; c--) path.add(getInnerBoardPoint(c, 8));
-        for (int r = 9; r <= 14; r++) path.add(getInnerBoardPoint(8, r));
-        path.add(getInnerBoardPoint(7, 14));
-        path.add(getInnerBoardPoint(6, 14));
-        for (int r = 13; r >= 9; r--) path.add(getInnerBoardPoint(6, r));
-        for (int c = 5; c >= 0; c--) path.add(getInnerBoardPoint(c, 8));
-        path.add(getInnerBoardPoint(0, 7));
-        path.add(getInnerBoardPoint(0, 6));
-        return path;
+        return Model.BoardGeometry.innerPath(getBoardRings());
     }
 
     public void addSpecialSquare(Point position, SquareType type, Color color, int direction) {

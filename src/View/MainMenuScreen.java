@@ -235,7 +235,7 @@ public class MainMenuScreen extends JFrame implements FocusListener {
 
     private void goToRules() {
         room.play(HomeDestination.TV, () -> {
-            QuickRulesDialog rules = new QuickRulesDialog(this);
+            AcademyDialog rules = new AcademyDialog(this);
             nextPage = rules;
             return pageBeforeOpening(rules, room.getSize());
         }, () -> {

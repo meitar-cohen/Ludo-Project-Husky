@@ -36,8 +36,16 @@ public class QuickRulesDialog extends JDialog {
         this(home, "", true);
     }
 
+    static QuickRulesDialog forRulebook(Window owner) {
+        return new QuickRulesDialog(owner, "", true, true);
+    }
+
     private QuickRulesDialog(Window owner, String difficulty, boolean onTv) {
-        super(owner, "Ludo - Quick Rules", ModalityType.APPLICATION_MODAL);
+        this(owner,difficulty,onTv,false);
+    }
+
+    private QuickRulesDialog(Window owner, String difficulty, boolean onTv, boolean fullRulebook) {
+        super(owner, fullRulebook?"Ludo - Game Rulebook":"Ludo - Quick Rules", ModalityType.APPLICATION_MODAL);
         this.onTv = onTv;
         this.difficulty = onTv ? "" : difficulty == null || difficulty.isBlank() ? "Easy" : difficulty;
         setName("quickRulesDialog");
@@ -49,12 +57,22 @@ public class QuickRulesDialog extends JDialog {
         getRootPane().registerKeyboardAction(
                 e -> dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
 
+        if(fullRulebook) {
+            AcademyRulebookPanel rulebook=new AcademyRulebookPanel(this::dispose);
+            setContentPane(rulebook);
+            getRootPane().setDefaultButton(rulebook.doneButton());
+            setSize(Math.min(1320,Math.max(720,owner==null?1120:owner.getWidth()-48)),
+                    Math.min(820,Math.max(540,owner==null?720:owner.getHeight()-48)));
+            setLocationRelativeTo(owner);
+            return;
+        }
+
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(CANVAS);
         root.add(buildHeader(), BorderLayout.NORTH);
         root.add(buildBody(), BorderLayout.CENTER);
         root.add(buildFooter(), BorderLayout.SOUTH);
-        TvFramePanel tv = onTv ? new TvFramePanel(root) : null;
+        TvFramePanel tv = onTv && owner instanceof MainMenuScreen ? new TvFramePanel(root) : null;
         if (tv != null && tv.hasPicture()) {
             setContentPane(tv);
             RoomMoviePanel.cover(this, ((MainMenuScreen) owner).getContentPane());

@@ -9,6 +9,7 @@ import View.MainMenuScreen;
 import View.PlayerSetupPanel;
 import View.QuestionEditorDialog;
 import View.QuestionManagementScreen;
+import View.AcademyDialog;
 import View.QuickRulesDialog;
 import java.awt.Component;
 import java.awt.Container;
@@ -17,6 +18,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -64,7 +66,12 @@ public final class HomeScreenCheck {
         try {
             if (part.equals("sound")) checkMixing();
             onScreen(() -> new MainMenuScreen().setVisible(true));
-            if (simple) {
+            if (part.equals("academy")) {
+                checkAcademyCloseButtons();
+                checkAcademyRulebook();
+                System.out.println("All academy window checks passed.");
+                return;
+            } else if (simple) {
                 checkSimpleMenu();
             } else if (part.equals("sound")) {
                 checkSoundButton();
@@ -78,7 +85,7 @@ public final class HomeScreenCheck {
             } else {
                 Thread.sleep(300);
                 checkSignsUnderMouse();
-                checkWayThereAndBack("Game Rules", QuickRulesDialog.class, "Got it");
+                checkWayThereAndBack("Game Rules", AcademyDialog.class, "Back to Main Menu");
                 checkWayThereAndBack("Question Management", AdminLoginScreen.class, "Back to Main Menu");
                 checkWayThereAndBack("Game History", GameHistoryScreen.class, "Back to Main Menu");
                 checkWayThereAndBack("New Game", GameSetupScreen.class, "Back to Menu");
@@ -94,6 +101,90 @@ public final class HomeScreenCheck {
     }
 
     // ------------------------------------------------------------------
+
+/** Window-level checks exercise both visible X buttons and the native window close event. */
+    private static void checkAcademyCloseButtons() throws Exception {
+        for (int scenario = 0; scenario < 3; scenario++) {
+            press("Game Rules");
+            await(() -> open(AcademyDialog.class) != null, "the academy does not open");
+            onScreen(() -> check(!((AcademyDialog)open(AcademyDialog.class)).isUndecorated(),
+                    "the academy has its own window title bar"));
+            if (scenario == 2) {
+                press("Start Tutorial");
+                onScreen(() -> {
+                    Window academy = open(AcademyDialog.class);
+                    academy.dispatchEvent(new WindowEvent(academy,WindowEvent.WINDOW_CLOSING));
+                });
+            } else {
+                if (scenario == 1) press("Start Tutorial");
+                String name=scenario==0?"academyMenuClose":"academyPracticeClose";
+                onScreen(() -> {
+                    JButton close=visibleNamedButton(content(open(AcademyDialog.class)),name);
+                    check(close!=null && close.getIcon()!=null && close.isEnabled(),
+                            name+" is visible, enabled and has a close icon");
+                    int x=close.getWidth()/2,y=close.getHeight()/2;
+                    close.dispatchEvent(new MouseEvent(close,MouseEvent.MOUSE_PRESSED,
+                            System.currentTimeMillis(),MouseEvent.BUTTON1_DOWN_MASK,x,y,1,false,MouseEvent.BUTTON1));
+                    close.dispatchEvent(new MouseEvent(close,MouseEvent.MOUSE_RELEASED,
+                            System.currentTimeMillis(),0,x,y,1,false,MouseEvent.BUTTON1));
+                });
+            }
+            await(() -> open(AcademyDialog.class)==null, "academy remains open after close");
+            await(() -> open(MainMenuScreen.class)!=null && !isPlaying(), "the home screen did not return");
+            onScreen(() -> check(open(MainMenuScreen.class).isEnabled(),
+                    "closing the academy returns control to the main menu"));
+        }
+    }
+
+    /** Open and close the full illustrated rulebook without leaving the Academy. */
+    private static void checkAcademyRulebook() throws Exception {
+        press("Game Rules");
+        await(() -> open(AcademyDialog.class)!=null,"academy does not open");
+        for(int scenario=0;scenario<3;scenario++){
+            press("Read Rules");
+            await(() -> open(QuickRulesDialog.class)!=null,"rulebook does not open");
+            onScreen(() -> {
+                QuickRulesDialog rulebook=(QuickRulesDialog)open(QuickRulesDialog.class);
+                check("Ludo - Game Rulebook".equals(rulebook.getTitle()),"illustrated rulebook opens");
+                JButton chapter=visibleNamedButton(content(rulebook),"rulebookChapter5");
+                check(chapter!=null && chapter.isEnabled(),"all rulebook chapters are accessible");
+                chapter.doClick(0);
+                check(chapter.isSelected(),"surprise chapter opens directly");
+            });
+            if(scenario==0){
+                onScreen(() -> {
+                    JButton close=visibleNamedButton(content(open(QuickRulesDialog.class)),"rulebookClose");
+                    check(close!=null && close.getIcon()!=null && close.isEnabled(),"rulebook has a visible close icon");
+                    close.doClick(0);
+                });
+            }else if(scenario==1){
+                press("Got it");
+            }else{
+                onScreen(() -> {
+                    Window rulebook=open(QuickRulesDialog.class);
+                    rulebook.dispatchEvent(new WindowEvent(rulebook,WindowEvent.WINDOW_CLOSING));
+                });
+            }
+            await(() -> open(QuickRulesDialog.class)==null && open(AcademyDialog.class)!=null,
+                    "closing rulebook did not return to the academy");
+            onScreen(() -> check(open(AcademyDialog.class).isEnabled(),"rulebook returns control to the academy"));
+        }
+        press("Back to Main Menu");
+        await(() -> open(AcademyDialog.class)==null && open(MainMenuScreen.class)!=null && !isPlaying(),
+                "academy does not return to the main menu");
+    }
+
+    private static JButton visibleNamedButton(Container parent,String name) {
+        for(Component child:parent.getComponents()) {
+            if(!child.isShowing()) continue;
+            if(child instanceof JButton button && name.equals(button.getName())) return button;
+            if(child instanceof Container nested) {
+                JButton found=visibleNamedButton(nested,name);
+                if(found!=null) return found;
+            }
+        }
+        return null;
+    }
 
     /** What is sent to the speakers, without speakers: the tune, its start after its end, steps, fading and muting. */
     private static void checkMixing() throws Exception {
@@ -223,12 +314,12 @@ public final class HomeScreenCheck {
     private static void checkTuneFollowsPages() throws Exception {
         checkLoudness(1, "the tune starts with the home screen");
         press("Game Rules");
-        await(() -> open(QuickRulesDialog.class) != null, "the rules do not open");
-        checkLoudness(0.6, "the tune goes on quietly over the rules");
+        await(() -> open(AcademyDialog.class) != null, "the academy does not open");
+        checkLoudness(0.6, "the tune goes on quietly over the academy");
         checkStepsHeard("on the way to the TV");
-        press("Got it");
+        press("Back to Main Menu");
         await(() -> isPlaying(), "the way back is not shown");
-        checkLoudness(1, "the tune is loud again on the way back from the rules");
+        checkLoudness(1, "the tune is loud again on the way back from the academy");
         await(() -> !isPlaying(), "he does not get back to the sofa");
         checkStepsHeard("on the way back to the sofa");
         for (String[] way : new String[][]{{"Game History", "Back to Main Menu"}, {"Question Management", "Back to Main Menu"}}) {
@@ -294,8 +385,12 @@ public final class HomeScreenCheck {
         mouseOver("Exit", true);
         onScreen(() -> open(MainMenuScreen.class).setEnabled(true));
         press("Game Rules");
-        await(() -> open(QuickRulesDialog.class) != null, "the rules do not open");
+        await(() -> open(AcademyDialog.class) != null, "the academy does not open");
+        press("Read Rules");
+        await(() -> open(QuickRulesDialog.class) != null, "the rulebook does not open");
         press("Got it");
+        await(() -> open(QuickRulesDialog.class) == null, "the rulebook does not close");
+        press("Back to Main Menu");
         await(() -> isPlaying(), "the way back is not shown");
         await(() -> !isPlaying(), "he does not get back to the sofa");
         onScreen(() -> check(button("Exit").getModel().isRollover() == (button("Exit").getMousePosition() != null),
