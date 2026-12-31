@@ -15,7 +15,8 @@ import org.junit.runners.Suite;
     QuestionFileCreationTest.class,
     TutorialControllerTest.class,
     AcademyPanelTest.class,
-    AcademyRulebookTest.class
+    AcademyRulebookTest.class,
+    MvcArchitectureTest.class
 })
 public class AllJUnitTests {
 }

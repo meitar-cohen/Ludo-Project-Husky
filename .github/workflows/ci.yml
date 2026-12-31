@@ -75,6 +75,11 @@ jobs:
           jar tf dist/Ludo.jar | grep -q "^Main.class$"
           jar tf dist/Ludo.jar | grep -q "^resources/admin-auth.properties$"
           jar tf dist/Ludo.jar | grep -q "^resources/app-icon.png$"
+          jar tf dist/Ludo.jar | grep -q "^resources/igloo/room.jpg$"
+          jar tf dist/Ludo.jar | grep -q "^resources/igloo/academy.png$"
+          jar tf dist/Ludo.jar | grep -q "^resources/igloo/music.wav$"
+          test -f dist/data/questions_Husky.csv
+          test -f "dist/data/History-DataBase Tempalte - Game.csv"
           unzip -p dist/Ludo.jar META-INF/MANIFEST.MF | grep -q "Main-Class: Main"
 
       - name: Upload JAR artifact
