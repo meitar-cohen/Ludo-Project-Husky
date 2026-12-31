@@ -970,6 +970,10 @@ public class GameScreen extends JPanel implements PropertyChangeListener {
 
     @Override
     public void removeNotify() {
+        if (gameTimer != null) {
+            gameTimer.stop();
+        }
+        stopBoard3D();
         Window window = SwingUtilities.getWindowAncestor(this);
         if (window instanceof JFrame && windowStateListener != null) {
             ((JFrame) window).removeWindowStateListener(windowStateListener);
