@@ -5,6 +5,8 @@ import Controller.TurnController;
 import Enums.SurpriseEventType;
 import Model.Question;
 import Model.QuestionRepository;
+import View.AcademyPanel;
+import View.AcademyRulebookPanel;
 import View.AdminLoginScreen;
 import View.EndGameScreen;
 import View.GameHistoryScreen;
@@ -122,6 +124,16 @@ public class ResponseTimeCheck {
                             QuickRulesDialog dialog = new QuickRulesDialog(null, "Hard");
                             paintOffscreen(dialog.getContentPane(), 820, 660);
                             dialog.dispose();
+                        });
+
+                        measure("AcademyPanel (Husky Academy) open + render", () -> {
+                            AcademyPanel academy = new AcademyPanel(() -> {}, () -> {});
+                            paintOffscreen(academy, 1120, 690);
+                        });
+
+                        measure("AcademyRulebookPanel open + render", () -> {
+                            AcademyRulebookPanel rulebook = new AcademyRulebookPanel(() -> {});
+                            paintOffscreen(rulebook, 960, 680);
                         });
 
                         measure("HistoryController.saveFinishedGame() (temp CSV)", () -> {
